@@ -51,6 +51,7 @@ public class DrugRegistry {
         FileConfiguration recipes = plugin instanceof DrugsV2 dp ? dp.getRecipesConfig() : null;
 
         // Clear existing data
+        DrugRecipeHelper.removeRecipes(plugin, drugProfiles.keySet());
         drugProfiles.clear();
         itemMatchCache.clear();
         needsCacheCleanup = false;
@@ -65,6 +66,7 @@ public class DrugRegistry {
         com.drugs.effects.HallucinationSettings.load(plugin.getDataFolder());
         itemSettings = config;
         FileConfiguration recipes = plugin instanceof DrugsV2 dp ? dp.getRecipesConfig() : null;
+        DrugRecipeHelper.removeRecipes(plugin, drugProfiles.keySet());
         drugProfiles.clear();
         itemMatchCache.clear();
         needsCacheCleanup = false;

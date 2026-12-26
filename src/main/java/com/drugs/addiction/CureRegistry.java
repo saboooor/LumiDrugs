@@ -22,6 +22,7 @@ public class CureRegistry {
     private static final Map<String, CureProfile> cureProfiles = new HashMap<>();
 
     public static void init(Plugin plugin) {
+        DrugRecipeHelper.removeRecipes(plugin, cureProfiles.keySet());
         cureProfiles.clear();
         cureProfiles.putAll(AddictionConfigLoader.getCureProfiles());
 
