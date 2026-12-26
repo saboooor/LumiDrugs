@@ -2,6 +2,8 @@ package com.drugs.tolerance;
 
 import com.drugs.achievements.AchievementManager;
 import com.drugs.bootstrap.PerformanceOptimizer;
+import com.drugs.overdose.OverdoseAttempts;
+import com.drugs.overdose.OverdoseEffectManager;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -16,7 +18,6 @@ public class ToleranceTracker {
 
     private static final Map<UUID, Map<String, Integer>> toleranceLevels = new ConcurrentHashMap<>();
     private static final Map<UUID, Map<String, Long>> lastUseTimestamps = new ConcurrentHashMap<>();
-    private static final Map<UUID, Map<String, Integer>> overdoseAttempts = new ConcurrentHashMap<>();
     private static final Set<String> cleanSlateProgress = Collections.newSetFromMap(new ConcurrentHashMap<>());
 
     public static void onDrugUse(Player player, String drugId) {
@@ -79,9 +80,7 @@ public class ToleranceTracker {
 
     public static int getOverdoseAttempts(Player player, String drugId) {
         if (player == null || player.getUniqueId() == null || drugId == null) return 0;
-        return overdoseAttempts
-                .getOrDefault(player.getUniqueId(), Collections.emptyMap())
-                .getOrDefault(drugId.toLowerCase(), 0);
+        return OverdoseAttempts.count(player.getUniqueId(), drugId, System.currentTimeMillis());
     }
 
     public static int getRemainingDecaySeconds(Player player, String drugId) {
@@ -105,9 +104,7 @@ public class ToleranceTracker {
         for (var entry : toleranceLevels.getOrDefault(uuid, Collections.emptyMap()).entrySet()) {
             if (entry.getValue() != null && entry.getValue() > 0) tracked.add(entry.getKey());
         }
-        for (var entry : overdoseAttempts.getOrDefault(uuid, Collections.emptyMap()).entrySet()) {
-            if (entry.getValue() != null && entry.getValue() > 0) tracked.add(entry.getKey());
-        }
+        tracked.addAll(OverdoseAttempts.trackedDrugs(uuid, System.currentTimeMillis()));
         return tracked;
     }
 
@@ -179,16 +176,8 @@ public class ToleranceTracker {
     }
 
     public static int incrementOverdoseCount(Player player, String drugId) {
-        UUID uuid = player.getUniqueId();
-        String id = drugId.toLowerCase();
-
-        Map<String, Integer> map = overdoseAttempts.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
-        int current = map.getOrDefault(id, 0);
-        current++;
-        map.put(id, current);
-        
-        // Trigger overdose survival achievement if they're not dead yet
-        if (current > 0 && current < 3) {
+        int current = OverdoseAttempts.increment(player.getUniqueId(), drugId, System.currentTimeMillis());
+        if (current > 0 && current < OverdoseEffectManager.getThreshold()) {
             Map<String, Object> context = AchievementManager.createContext();
             context.put("drug_id", drugId);
             context.put("attempt", current);
@@ -199,15 +188,14 @@ public class ToleranceTracker {
     }
 
     public static void resetOverdoseCount(Player player, String drugId) {
-        overdoseAttempts.computeIfAbsent(player.getUniqueId(), k -> new ConcurrentHashMap<>())
-                .put(drugId.toLowerCase(), 0);
+        OverdoseAttempts.resetDrug(player.getUniqueId(), drugId);
     }
 
     public static void resetAllTolerance(Player player) {
         UUID uuid = player.getUniqueId();
         toleranceLevels.remove(uuid);
         lastUseTimestamps.remove(uuid);
-        overdoseAttempts.remove(uuid);
+        OverdoseAttempts.reset(uuid);
         PerformanceOptimizer.invalidateToleranceCache(uuid);
     }
 
