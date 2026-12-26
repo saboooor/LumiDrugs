@@ -47,9 +47,11 @@ import com.drugs.ui.BedrockForms;
 import com.drugs.ui.DialogView;
 import com.drugs.ui.DrugMenuListener;
 
+import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scheduler.BukkitTask;
 import com.drugs.farm.FarmControllerListener;
 import com.drugs.farm.FarmItems;
 import com.drugs.farm.FarmManager;
@@ -70,6 +72,8 @@ public class DrugsV2 extends JavaPlugin {
     private DrugGrowing drugGrowing;
     private FarmManager farmManager;
     private FarmControllerListener farmControllerListener;
+    private BukkitTask farmWorkerTask;
+    private int workerInterval;
 
     public FarmControllerListener getFarmControllerListener() {
         return farmControllerListener;
@@ -126,10 +130,7 @@ public class DrugsV2 extends JavaPlugin {
                 new PluginStartup.Step("overdose configuration", () -> OverdoseEffectManager.load(getDataFolder())),
                 new PluginStartup.Step("addiction configuration", () -> AddictionConfigLoader.load(this)),
                 new PluginStartup.Step("strain configuration", () -> StrainConfigLoader.load(getDataFolder())),
-                new PluginStartup.Step("bong and mechanics configuration", () -> {
-                    BongConfigLoader.load(getDataFolder());
-                    MechanicsConfig.load(getDataFolder());
-                }),
+                new PluginStartup.Step("bong and mechanics configuration", this::loadMechanicsConfig),
                 new PluginStartup.Step("saved cannabis plants", () -> {
                     CannabisPlantRegistry.init(getDataFolder());
                     cannabisLoaded = true;
@@ -149,10 +150,7 @@ public class DrugsV2 extends JavaPlugin {
                 new PluginStartup.Step("cure recipes", () -> CureRegistry.init(this)),
                 new PluginStartup.Step("production recipes", com.drugs.recipes.ProductionRecipes::register),
                 new PluginStartup.Step("achievement definitions", () -> CustomAchievementLoader.load(getDataFolder())),
-                new PluginStartup.Step("bong and farm recipes", () -> {
-                    registerBongRecipe();
-                    registerFarmControllerRecipe();
-                }),
+                new PluginStartup.Step("bong and farm recipes", this::registerSharedRecipes),
                 new PluginStartup.Step("publish recipe batch", RecipeUpdates::end),
                 new PluginStartup.Step("saved addiction data", () -> {
                     AddictionManager.init(this);
@@ -199,8 +197,7 @@ public class DrugsV2 extends JavaPlugin {
         manager.registerEvents(new NativeAdvancements(), this);
         farmControllerListener = new FarmControllerListener(farmManager);
         manager.registerEvents(farmControllerListener, this);
-        getServer().getScheduler().runTaskTimer(this, new FarmWorkerService(farmManager, drugGrowing),
-                MechanicsConfig.getWorkerTickInterval(), MechanicsConfig.getWorkerTickInterval());
+        scheduleFarmWorkers();
         getServer().getScheduler().runTask(this, () -> BongRegistry.respawnMissing(bongListener));
 
         try {
@@ -258,6 +255,10 @@ public class DrugsV2 extends JavaPlugin {
     @Override
     public void onDisable() {
         if (startup != null) startup.cancel();
+        if (farmWorkerTask != null) {
+            savePhase("stopping farm workers", farmWorkerTask::cancel);
+            farmWorkerTask = null;
+        }
         // Discard an unfinished startup batch before publishing shutdown removals.
         RecipeUpdates.reset();
         savePhase("removing production recipes", com.drugs.recipes.ProductionRecipes::clear);
@@ -306,25 +307,42 @@ public class DrugsV2 extends JavaPlugin {
         }
     }
 
-    private void registerBongRecipe() {
-        if (recipesConfig == null) return;
-
-        var recipeSection = recipesConfig.getConfigurationSection("bong");
-        if (recipeSection == null) return;
-
-        DrugRecipeHelper.registerItemRecipe("bong", recipeSection, BongItemFactory.createBongItem(1), this);
+    private void loadMechanicsConfig() {
+        BongConfigLoader.load(getDataFolder());
+        MechanicsConfig.load(getDataFolder());
     }
 
-
-
-    private void registerFarmControllerRecipe() {
-        if (recipesConfig == null) return;
-
-        var recipeSection = recipesConfig.getConfigurationSection("farm-controller");
-        if (recipeSection == null) return;
-
-        DrugRecipeHelper.registerItemRecipe("farm_controller", recipeSection, FarmItems.createControllerItem(), this);
+    private void scheduleFarmWorkers() {
+        int interval = MechanicsConfig.getWorkerTickInterval();
+        if (farmWorkerTask != null && workerInterval == interval) return;
+        var next = getServer().getScheduler().runTaskTimer(this,
+                new FarmWorkerService(farmManager, drugGrowing), interval, interval);
+        if (farmWorkerTask != null) farmWorkerTask.cancel();
+        farmWorkerTask = next;
+        workerInterval = interval;
     }
+
+    public void reloadMechanics() {
+        loadMechanicsConfig();
+        scheduleFarmWorkers();
+        registerSharedRecipes();
+    }
+
+    private void registerSharedRecipes() {
+        if (recipesConfig == null) return;
+        // These recipes may have been removed or disabled since the last batch.
+        RecipeUpdates.remove(new NamespacedKey(this, "bong"));
+        RecipeUpdates.remove(new NamespacedKey(this, "farm_controller"));
+        var bong = recipesConfig.getConfigurationSection("bong");
+        if (bong != null) {
+            DrugRecipeHelper.registerItemRecipe("bong", bong, BongItemFactory.createBongItem(1), this);
+        }
+        var controller = recipesConfig.getConfigurationSection("farm-controller");
+        if (controller != null) {
+            DrugRecipeHelper.registerItemRecipe("farm_controller", controller, FarmItems.createControllerItem(), this);
+        }
+    }
+
     public FileConfiguration getRecipesConfig() {
         return recipesConfig;
     }
