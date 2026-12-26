@@ -89,7 +89,12 @@ public class SalviaEffectManager implements Listener {
                 cleanupPlayer(uuid);
                 return;
             }
-            display.teleport(current.getLocation());
+            try {
+                if (display.teleport(current.getLocation())) return;
+            } catch (RuntimeException failure) {
+                plugin.getLogger().log(Level.WARNING, "Could not move block disguise for " + uuid, failure);
+            }
+            cleanupPlayer(uuid);
         }, 2L, 2L);
         movementTasks.put(uuid, movementTask);
 

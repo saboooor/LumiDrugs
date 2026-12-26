@@ -14,6 +14,8 @@ import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 
@@ -99,6 +101,23 @@ class DisguiseVisibilityTest {
         verify(player).setInvisible(false);
         verify(display).remove();
         assertFalse(disguises.hasEffect(player));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void failedMovementDoesNotLeaveThePlayerInvisibleAwayFromTheDisplay(boolean throwsException) {
+        var movementResult = when(display.teleport(any(Location.class))).thenReturn(true);
+        if (throwsException) movementResult.thenThrow(new IllegalStateException("cannot move display"));
+        else movementResult.thenReturn(false);
+        schedule().run();
+        var movement = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).runTaskTimer(eq(plugin), movement.capture(), eq(2L), eq(2L));
+        movement.getValue().run();
+        assertTrue(disguises.hasEffect(player));
+        movement.getValue().run();
+        assertFalse(disguises.hasEffect(player));
+        verify(player).setInvisible(false);
+        verify(display).remove();
     }
 
     @Test void failedSpawnLeavesNoPendingEffectOrVisibilityChange() {
