@@ -52,6 +52,13 @@ public final class BongRegistry {
             return new Location(world, x, y, z);
         }
 
+        Location getLoadedAnchor() {
+            Location anchor = getAnchor();
+            // The block data can be ready before the persisted displays and hitbox.
+            if (anchor == null || !anchor.getWorld().isChunkLoaded(x >> 4, z >> 4)) return null;
+            return anchor.getChunk().isEntitiesLoaded() ? anchor : null;
+        }
+
         public int getDurability() {
             return durability;
         }
@@ -170,8 +177,8 @@ public final class BongRegistry {
 
     public static void respawnMissing(BongListener listener) {
         for (BongData data : new ArrayList<>(bongs.values())) {
-            Location anchor = data.getAnchor();
-            if (anchor == null || !anchor.getWorld().isChunkLoaded(data.x >> 4, data.z >> 4)) continue;
+            Location anchor = data.getLoadedAnchor();
+            if (anchor == null) continue;
             restore(data, anchor, listener);
         }
     }

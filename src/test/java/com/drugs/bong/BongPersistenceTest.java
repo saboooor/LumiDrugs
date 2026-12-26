@@ -69,4 +69,34 @@ class BongPersistenceTest {
             BongRegistry.remove(anchor);
         }
     }
+
+    @Test void restorationAndCleanupWaitForPersistedEntities() throws Exception {
+        var world = mock(World.class);
+        var id = UUID.randomUUID();
+        when(world.getUID()).thenReturn(id);
+        var anchor = new Location(world, 1, 65, -1);
+        var chunk = mock(Chunk.class);
+        when(world.isChunkLoaded(0, -1)).thenReturn(true);
+        when(world.getChunkAt(anchor)).thenReturn(chunk);
+        var listener = mock(BongListener.class);
+        try (var bukkit = mockStatic(Bukkit.class)) {
+            bukkit.when(() -> Bukkit.getWorld(id)).thenReturn(world);
+            BongRegistry.init(folder.toFile());
+            var placed = new BongRegistry.BongData(anchor, 90, List.of(UUID.randomUUID()), UUID.randomUUID(), 4);
+            BongRegistry.put(anchor, placed);
+
+            BongRegistry.respawnMissing(listener);
+            verifyNoInteractions(listener);
+            var cleanup = BongListener.class.getDeclaredMethod("cleanupUnsupportedBongs");
+            cleanup.setAccessible(true);
+            cleanup.invoke(mock(BongListener.class, CALLS_REAL_METHODS));
+            verify(world, never()).getBlockAt(any(Location.class));
+            assertSame(placed, BongRegistry.get(anchor));
+
+            when(chunk.isEntitiesLoaded()).thenReturn(true);
+            BongRegistry.respawnMissing(listener);
+            verify(listener).spawnOrReplace(anchor, 90, 4);
+            BongRegistry.remove(anchor);
+        }
+    }
 }
