@@ -55,26 +55,19 @@ public class ToleranceTracker {
         }
         
         // Update cache after changes
-        PerformanceOptimizer.updateToleranceCache(uuid, toleranceLevels.getOrDefault(uuid, new HashMap<>()));
+        PerformanceOptimizer.updateToleranceCache(uuid, toleranceLevels.getOrDefault(uuid, Collections.emptyMap()));
     }
 
     public static int getToleranceLevel(Player player, String drugId) {
-        if (player == null || drugId == null) return 0;
-        UUID uuid = player.getUniqueId();
-        if (uuid == null) return 0;
-        
-        // Try to get from cache first
-        if (PerformanceOptimizer.isToleranceCached(uuid) && !PerformanceOptimizer.isCacheExpired(uuid)) {
-            Map<String, Integer> cachedData = PerformanceOptimizer.getCachedToleranceData(uuid);
-            if (cachedData != null) {
-                return cachedData.getOrDefault(drugId.toLowerCase(), 0);
-            }
-        }
-        
-        // Fall back to main storage
-        return toleranceLevels
-                .getOrDefault(uuid, Collections.emptyMap())
-                .getOrDefault(drugId.toLowerCase(), 0);
+        return player == null ? 0 : toleranceLevel(player.getUniqueId(), drugId);
+    }
+
+    private static int toleranceLevel(UUID uuid, String drugId) {
+        if (uuid == null || drugId == null) return 0;
+        String id = drugId.toLowerCase();
+        Integer cached = PerformanceOptimizer.getFreshToleranceLevel(uuid, id);
+        if (cached != null) return cached;
+        return toleranceLevels.getOrDefault(uuid, Collections.emptyMap()).getOrDefault(id, 0);
     }
 
     public static int getOverdoseAttempts(Player player, String drugId) {
@@ -212,22 +205,6 @@ public class ToleranceTracker {
     }
 
     public static boolean isAtMaxTolerance(UUID playerId, String drugId) {
-        // Try to get from cache first
-        if (PerformanceOptimizer.isToleranceCached(playerId) && !PerformanceOptimizer.isCacheExpired(playerId)) {
-            Map<String, Integer> cachedData = PerformanceOptimizer.getCachedToleranceData(playerId);
-            if (cachedData != null) {
-                int current = cachedData.getOrDefault(drugId.toLowerCase(), 0);
-                int max = ToleranceConfigLoader.getMaxTolerance(drugId);
-                return current >= max;
-            }
-        }
-        
-        // Fall back to main storage
-        int current = toleranceLevels
-                .getOrDefault(playerId, Collections.emptyMap())
-                .getOrDefault(drugId.toLowerCase(), 0);
-
-        int max = ToleranceConfigLoader.getMaxTolerance(drugId);
-        return current >= max;
+        return toleranceLevel(playerId, drugId) >= ToleranceConfigLoader.getMaxTolerance(drugId);
     }
 }

@@ -18,9 +18,11 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public class PerformanceOptimizer {
 
-    // Use ConcurrentHashMap for thread safety without excessive locking
-    private static final Map<UUID, Map<String, Integer>> toleranceCache = new ConcurrentHashMap<>();
-    private static final Map<UUID, Long> lastCacheSyncTime = new ConcurrentHashMap<>();
+    private record CachedTolerance(Map<String, Integer> levels, long updatedAt) {
+        boolean expired(long now) { return now - updatedAt > CACHE_EXPIRY_TIME; }
+    }
+
+    private static final Map<UUID, CachedTolerance> toleranceCache = new ConcurrentHashMap<>();
     
     // Cache expiry time in milliseconds (5 minutes)
     private static final long CACHE_EXPIRY_TIME = 5 * 60 * 1000;
@@ -48,16 +50,7 @@ public class PerformanceOptimizer {
         new BukkitRunnable() {
             @Override
             public void run() {
-                long now = System.currentTimeMillis();
-                
-                // Remove expired cache entries
-                lastCacheSyncTime.entrySet().removeIf(entry -> {
-                    if (now - entry.getValue() > CACHE_EXPIRY_TIME) {
-                        toleranceCache.remove(entry.getKey());
-                        return true;
-                    }
-                    return false;
-                });
+                expireToleranceCache(System.currentTimeMillis());
             }
         }.runTaskTimerAsynchronously(DrugsV2.getInstance(), 20 * 60, 20 * 60); // Run every minute
     }
@@ -99,13 +92,28 @@ public class PerformanceOptimizer {
     }
     
     /**
-     * Gets cached tolerance data for a player
+     * Gets a copy of the cached tolerance data for a player
      * 
      * @param uuid The player UUID
      * @return The tolerance data, or null if not cached
      */
     public static Map<String, Integer> getCachedToleranceData(UUID uuid) {
-        return toleranceCache.get(uuid);
+        CachedTolerance entry = toleranceCache.get(uuid);
+        return entry == null ? null : new HashMap<>(entry.levels());
+    }
+
+    static void expireToleranceCache(long now) {
+        toleranceCache.forEach((id, entry) -> {
+            // A refresh on the server thread may replace this entry during the scan.
+            if (entry.expired(now)) toleranceCache.remove(id, entry);
+        });
+    }
+
+    /** A single lookup for a normalized drug ID. Null means to fall back to live state. */
+    public static Integer getFreshToleranceLevel(UUID uuid, String drugId) {
+        CachedTolerance entry = toleranceCache.get(uuid);
+        if (entry == null || entry.expired(System.currentTimeMillis())) return null;
+        return entry.levels().getOrDefault(drugId, 0);
     }
     
     /**
@@ -115,8 +123,11 @@ public class PerformanceOptimizer {
      * @param toleranceData The tolerance data to cache
      */
     public static void updateToleranceCache(UUID uuid, Map<String, Integer> toleranceData) {
-        toleranceCache.put(uuid, new HashMap<>(toleranceData)); // Store a copy to prevent modification
-        lastCacheSyncTime.put(uuid, System.currentTimeMillis());
+        updateToleranceCache(uuid, toleranceData, System.currentTimeMillis());
+    }
+
+    static void updateToleranceCache(UUID uuid, Map<String, Integer> toleranceData, long now) {
+        toleranceCache.put(uuid, new CachedTolerance(new HashMap<>(toleranceData), now));
     }
     
     /**
@@ -126,7 +137,6 @@ public class PerformanceOptimizer {
      */
     public static void invalidateToleranceCache(UUID uuid) {
         toleranceCache.remove(uuid);
-        lastCacheSyncTime.remove(uuid);
     }
     
     /**
@@ -146,11 +156,7 @@ public class PerformanceOptimizer {
      * @return true if expired, false otherwise
      */
     public static boolean isCacheExpired(UUID uuid) {
-        Long lastSync = lastCacheSyncTime.get(uuid);
-        if (lastSync == null) {
-            return true;
-        }
-        
-        return System.currentTimeMillis() - lastSync > CACHE_EXPIRY_TIME;
+        CachedTolerance entry = toleranceCache.get(uuid);
+        return entry == null || entry.expired(System.currentTimeMillis());
     }
 } 
