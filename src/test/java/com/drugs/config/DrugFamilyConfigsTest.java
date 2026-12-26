@@ -6,6 +6,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Set;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -64,6 +65,46 @@ class DrugFamilyConfigsTest {
         Files.writeString(second, "drugs: [\n");
         assertTrue(assertThrows(IllegalArgumentException.class,
                 () -> DrugFamilyConfigs.view(folder.toFile(), "items")).getMessage().contains("second.yml"));
+    }
+
+    @Test void reuseDoesNotShareMutableValuesAcrossReaders() throws Exception {
+        Path family = Files.createDirectories(folder.resolve("drugs")).resolve("plants.yml");
+        Files.writeString(family, """
+                drugs:
+                  sample:
+                    overdose:
+                      effects:
+                        - type: COMMAND
+                          commands: [first, second]
+                """);
+        String path = "drug_specific.sample.effects";
+        var first = DrugFamilyConfigs.view(folder.toFile(), "overdose");
+        var effect = first.getMapList(path).getFirst();
+        ((List<?>) effect.get("commands")).clear();
+        effect.clear();
+        first.getList(path).clear();
+        var next = DrugFamilyConfigs.view(folder.toFile(), "overdose").getMapList(path).getFirst();
+        assertEquals("COMMAND", next.get("type"));
+        assertEquals(List.of("first", "second"), next.get("commands"));
+    }
+
+    @Test void equalLengthEditsWithTheSameTimestampAndInvalidFilesAreReadAgain() throws Exception {
+        Path family = Files.createDirectories(folder.resolve("drugs")).resolve("plants.yml");
+        String source = "drugs:\n  sample:\n    item:\n      material: SUGAR\n";
+        Files.writeString(family, source);
+        var time = Files.getLastModifiedTime(family);
+        assertEquals("SUGAR", DrugFamilyConfigs.view(folder.toFile(), "items").getString("sample.material"));
+        Files.writeString(family, source.replace("SUGAR", "PAPER"));
+        Files.setLastModifiedTime(family, time);
+        assertEquals("PAPER", DrugFamilyConfigs.view(folder.toFile(), "items").getString("sample.material"));
+        Files.writeString(family, "drugs: [\n");
+        for (int i = 0; i < 2; i++) {
+            assertThrows(IllegalArgumentException.class, () -> DrugFamilyConfigs.view(folder.toFile(), "items"));
+        }
+        Files.delete(family);
+        assertFalse(DrugFamilyConfigs.view(folder.toFile(), "items").contains("sample"));
+        Files.writeString(family, source);
+        assertEquals("SUGAR", DrugFamilyConfigs.view(folder.toFile(), "items").getString("sample.material"));
     }
 
     @Test void installsDefaultsOnceAndPreservesEditsAndIntentionalDeletions() throws Exception {

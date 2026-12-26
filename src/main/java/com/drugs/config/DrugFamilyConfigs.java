@@ -6,12 +6,18 @@ import org.bukkit.plugin.Plugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /** Reads family files into configuration views for the runtime subsystems. */
 public final class DrugFamilyConfigs {
     private static final List<String> DEFAULT_FAMILIES = List.of(
             "cannabis", "opioids", "stimulants", "psychedelics", "nicotine", "inhalants");
+    private static final Pattern DRUG_ID = Pattern.compile("[a-z0-9_]+");
+    private static final int MAX_CACHED_FILES = 32;
+    private record ParsedFile(String source, YamlConfiguration yaml) {}
+    private static final LinkedHashMap<File, ParsedFile> parsed = new LinkedHashMap<>(16, 0.75f, true);
 
     private DrugFamilyConfigs() {}
 
@@ -25,7 +31,8 @@ public final class DrugFamilyConfigs {
         WithdrawalTreatmentMigration.apply(plugin);
     }
 
-    public static YamlConfiguration view(File folder, String kind) {
+    // The cached Bukkit configurations stay private and are only traversed under this lock.
+    public static synchronized YamlConfiguration view(File folder, String kind) {
         var shared = read(new File(folder, "config.yml"));
         var result = new YamlConfiguration();
         switch (kind) {
@@ -56,7 +63,7 @@ public final class DrugFamilyConfigs {
             var family = read(file);
             var drugs = family.getConfigurationSection("drugs");
             if (drugs != null) for (String id : drugs.getKeys(false)) {
-                if (!id.matches("[a-z0-9_]+") || !ids.add(id))
+                if (!DRUG_ID.matcher(id).matches() || !ids.add(id))
                     throw new IllegalArgumentException("Invalid or duplicate drug '" + id + "' in " + file);
                 var drug = drugs.getConfigurationSection(id);
                 if (drug == null) throw new IllegalArgumentException("Drug '" + id + "' must be a section in " + file);
@@ -84,30 +91,58 @@ public final class DrugFamilyConfigs {
         if (source == null) return;
         for (String key : source.getKeys(false)) {
             String path = prefix.isEmpty() ? key : prefix + "." + key;
-            if (target.isSet(path)) throw new IllegalArgumentException("Duplicate configuration '" + path + "' in " + file);
+            if (file != null && target.isSet(path)) throw new IllegalArgumentException("Duplicate configuration '" + path + "' in " + file);
             Object value = source.get(key);
             if (value instanceof ConfigurationSection section) copy(section, target, path);
-            else target.set(path, value);
+            else target.set(path, copyValue(value));
         }
     }
 
     private static void copy(ConfigurationSection source, ConfigurationSection target, String prefix) {
-        if (source == null) return;
-        for (String key : source.getKeys(false)) {
-            String path = prefix.isEmpty() ? key : prefix + "." + key;
-            Object value = source.get(key);
-            if (value instanceof ConfigurationSection section) copy(section, target, path);
-            else target.set(path, value);
+        merge(source, target, prefix, null);
+    }
+
+    private static Object copyValue(Object value) {
+        if (value instanceof List<?> list) {
+            var copy = new ArrayList<>(list.size());
+            for (Object entry : list) copy.add(copyValue(entry));
+            return copy;
         }
+        if (value instanceof Map<?, ?> map) {
+            var copy = new LinkedHashMap<>();
+            map.forEach((key, entry) -> copy.put(key, copyValue(entry)));
+            return copy;
+        }
+        return value;
+    }
+
+    // A YAML file can also contain mutable Bukkit objects. Reparse those files for each reader.
+    private static boolean cacheable(Object value) {
+        if (value instanceof ConfigurationSection section) return cacheable(section.getValues(false));
+        if (value instanceof Map<?, ?> map) {
+            return map.entrySet().stream().allMatch(e -> e.getKey() instanceof String && cacheable(e.getValue()));
+        }
+        if (value instanceof List<?> list) return list.stream().allMatch(DrugFamilyConfigs::cacheable);
+        return value == null || value instanceof String || value instanceof Boolean || value instanceof Number;
     }
 
     private static YamlConfiguration read(File file) {
-        var yaml = new YamlConfiguration();
-        if (!file.exists()) return yaml;
-        try { yaml.load(file); }
-        catch (IOException | org.bukkit.configuration.InvalidConfigurationException ex) {
+        if (!file.exists()) return new YamlConfiguration();
+        try {
+            // Compare contents so edits with unchanged timestamps and lengths are visible immediately.
+            String source = Files.readString(file.toPath());
+            ParsedFile previous = parsed.get(file);
+            if (previous != null && previous.source().equals(source)) return previous.yaml();
+
+            var yaml = new YamlConfiguration();
+            yaml.loadFromString(source);
+            if (cacheable(yaml)) {
+                parsed.put(file, new ParsedFile(source, yaml));
+                if (parsed.size() > MAX_CACHED_FILES) parsed.pollFirstEntry();
+            }
+            return yaml;
+        } catch (IOException | org.bukkit.configuration.InvalidConfigurationException ex) {
             throw new IllegalArgumentException("Cannot load " + file + ": " + ex.getMessage(), ex);
         }
-        return yaml;
     }
 }
