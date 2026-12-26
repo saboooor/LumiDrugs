@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class BongRegistry {
 
     public static class BongData {
-        private final String worldId;
+        private final UUID worldId;
         private final int x;
         private final int y;
         private final int z;
@@ -30,10 +30,16 @@ public final class BongRegistry {
         private int durability;
 
         public BongData(Location anchor, float yaw, List<UUID> displayIds, UUID interactionId, int durability) {
-            this.worldId = anchor.getWorld().getUID().toString();
-            this.x = anchor.getBlockX();
-            this.y = anchor.getBlockY();
-            this.z = anchor.getBlockZ();
+            this(anchor.getWorld().getUID(), anchor.getBlockX(), anchor.getBlockY(), anchor.getBlockZ(),
+                    yaw, displayIds, interactionId, durability);
+        }
+
+        private BongData(UUID worldId, int x, int y, int z, float yaw, List<UUID> displayIds,
+                         UUID interactionId, int durability) {
+            this.worldId = worldId;
+            this.x = x;
+            this.y = y;
+            this.z = z;
             this.yaw = yaw;
             this.displayIds = displayIds == null ? new ArrayList<>() : new ArrayList<>(displayIds);
             this.interactionId = interactionId;
@@ -41,7 +47,7 @@ public final class BongRegistry {
         }
 
         public Location getAnchor() {
-            World world = Bukkit.getWorld(UUID.fromString(worldId));
+            World world = Bukkit.getWorld(worldId);
             if (world == null) return null;
             return new Location(world, x, y, z);
         }
@@ -118,7 +124,7 @@ public final class BongRegistry {
         for (Map.Entry<String, BongData> entry : bongs.entrySet()) {
             String base = entry.getKey();
             BongData data = entry.getValue();
-            yaml.set(base + ".world", data.worldId);
+            yaml.set(base + ".world", data.worldId.toString());
             yaml.set(base + ".x", data.x);
             yaml.set(base + ".y", data.y);
             yaml.set(base + ".z", data.z);
@@ -139,11 +145,8 @@ public final class BongRegistry {
         if (file == null || !file.exists()) return;
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
         for (String node : yaml.getKeys(false)) {
-            String worldId = yaml.getString(node + ".world");
+            UUID worldId = parseUuid(yaml.getString(node + ".world"));
             if (worldId == null) continue;
-
-            World world = Bukkit.getWorld(UUID.fromString(worldId));
-            if (world == null) continue;
 
             int x = yaml.getInt(node + ".x");
             int y = yaml.getInt(node + ".y");
@@ -160,53 +163,32 @@ public final class BongRegistry {
             UUID interaction = parseUuid(yaml.getString(node + ".interaction"));
             int durability = Math.max(0, yaml.getInt(node + ".durability", MechanicsConfig.getBongDurabilityUses()));
 
-            Location location = new Location(world, x, y, z);
-            bongs.put(key(location), new BongData(location, yaw, displays, interaction, durability));
+            // Worlds can load after the plugin. Keep the record until its entities load.
+            bongs.put(key(worldId, x, y, z), new BongData(worldId, x, y, z, yaw, displays, interaction, durability));
         }
     }
 
     public static void respawnMissing(BongListener listener) {
-        Map<String, BongData> snapshot = new HashMap<>(bongs);
-        for (Map.Entry<String, BongData> entry : snapshot.entrySet()) {
-            BongData data = entry.getValue();
+        for (BongData data : new ArrayList<>(bongs.values())) {
             Location anchor = data.getAnchor();
-            if (anchor == null) {
-                bongs.remove(entry.getKey());
-                continue;
-            }
-
-            if (!anchor.getWorld().isChunkLoaded(anchor.getBlockX() >> 4, anchor.getBlockZ() >> 4)) continue;
-
-            Entity existingInteraction = getEntity(data.interactionId);
-            boolean allDisplaysPresent = !data.displayIds.isEmpty();
-            for (UUID displayId : data.displayIds) {
-                if (getEntity(displayId) == null) {
-                    allDisplaysPresent = false;
-                    break;
-                }
-            }
-
-            if (existingInteraction != null && allDisplaysPresent) {
-                continue;
-            }
-
-            listener.removeOrphanEntitiesAtAnchor(anchor);
-            listener.spawnOrReplace(anchor, data.yaw, data.getDurability());
+            if (anchor == null || !anchor.getWorld().isChunkLoaded(data.x >> 4, data.z >> 4)) continue;
+            restore(data, anchor, listener);
         }
     }
 
     public static void restoreChunk(org.bukkit.Chunk chunk, BongListener listener) {
+        World world = chunk.getWorld();
         for (BongData data : new ArrayList<>(bongs.values())) {
-            Location anchor = data.getAnchor();
-            if (anchor == null || !anchor.getWorld().equals(chunk.getWorld())
-                    || (anchor.getBlockX() >> 4) != chunk.getX() || (anchor.getBlockZ() >> 4) != chunk.getZ()) continue;
-            Entity interaction = getEntity(data.interactionId);
-            boolean displaysPresent = !data.displayIds.isEmpty()
-                    && data.displayIds.stream().allMatch(id -> getEntity(id) != null);
-            if (interaction != null && displaysPresent) continue;
-            listener.removeOrphanEntitiesAtAnchor(anchor);
-            listener.spawnOrReplace(anchor, data.yaw, data.getDurability());
+            if (!data.worldId.equals(world.getUID()) || (data.x >> 4) != chunk.getX() || (data.z >> 4) != chunk.getZ()) continue;
+            restore(data, new Location(world, data.x, data.y, data.z), listener);
         }
+    }
+
+    private static void restore(BongData data, Location anchor, BongListener listener) {
+        if (getEntity(data.interactionId) != null && !data.displayIds.isEmpty()
+                && data.displayIds.stream().allMatch(id -> getEntity(id) != null)) return;
+        // spawnOrReplace also removes orphaned entities for this anchor.
+        listener.spawnOrReplace(anchor, data.yaw, data.getDurability());
     }
 
     private static Entity getEntity(UUID id) {
@@ -225,6 +207,10 @@ public final class BongRegistry {
     }
 
     private static String key(Location location) {
-        return location.getWorld().getUID() + ":" + location.getBlockX() + ":" + location.getBlockY() + ":" + location.getBlockZ();
+        return key(location.getWorld().getUID(), location.getBlockX(), location.getBlockY(), location.getBlockZ());
+    }
+
+    private static String key(UUID worldId, int x, int y, int z) {
+        return worldId + ":" + x + ":" + y + ":" + z;
     }
 }
