@@ -87,4 +87,14 @@ class SavedDataLoadingTest {
         assertThrows(IllegalStateException.class, farm::load);
         assertTrue(Files.isDirectory(folder.resolve("farms.yml")));
     }
+
+    @Test void invalidUtf8CannotBeSilentlyReplacedAndWrittenBack() throws Exception {
+        Path path = folder.resolve("cannabis_plants.yml");
+        byte[] bytes = "world:1:2:3: reggie\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        bytes[bytes.length - 2] = (byte) 0xff;
+        Files.write(path, bytes);
+        assertThrows(IllegalStateException.class, () -> CannabisPlantRegistry.init(folder.toFile()));
+        CannabisPlantRegistry.save();
+        assertArrayEquals(bytes, Files.readAllBytes(path));
+    }
 }

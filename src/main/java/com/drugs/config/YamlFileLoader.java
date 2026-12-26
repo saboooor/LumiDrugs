@@ -18,8 +18,9 @@ public class YamlFileLoader {
     public static YamlConfiguration loadData(File file) {
         var yaml = new YamlConfiguration();
         if (Files.notExists(file.toPath())) return yaml;
-        try {
-            yaml.load(file);
+        // Bukkit's File overload silently replaces malformed UTF-8 before parsing.
+        try (var reader = Files.newBufferedReader(file.toPath())) {
+            yaml.load(reader);
             return yaml;
         } catch (IOException | InvalidConfigurationException ex) {
             throw new IllegalStateException("Cannot load saved data from " + file + ": " + ex.getMessage(), ex);
