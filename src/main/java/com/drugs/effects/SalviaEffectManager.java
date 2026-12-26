@@ -3,7 +3,6 @@ package com.drugs.effects;
 import com.drugs.DrugsV2;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Player;
@@ -11,11 +10,13 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.logging.Level;
 
 /**
  * Handles Salvia's block-disguise effect.
@@ -29,7 +30,7 @@ public class SalviaEffectManager implements Listener {
     private final Map<UUID, BukkitTask> activationDelayTasks = new HashMap<>();
     private final Map<UUID, Integer> activationTicks = new HashMap<>();
     private final Map<UUID, Integer> completionTicks = new HashMap<>();
-    private final Map<UUID, Location> lastKnownLocations = new HashMap<>();
+    private final Map<UUID, Player> hiddenPlayers = new HashMap<>();
 
     public SalviaEffectManager(DrugsV2 plugin) {
         this.plugin = plugin;
@@ -52,39 +53,48 @@ public class SalviaEffectManager implements Listener {
                 return;
             }
 
-            DrugChatEffects.trackSalvia(online, durationTicks);
-            online.setInvisible(true);
-
-            Location startLocation = online.getLocation();
-            BlockDisplay blockDisplay = online.getWorld().spawn(startLocation, BlockDisplay.class, display -> {
-                display.setBlock(block.createBlockData());
-                display.setTeleportDuration(1);
-            });
-
-            activeDisplays.put(uuid, blockDisplay);
-            lastKnownLocations.put(uuid, startLocation.clone());
-
-            BukkitTask movementTask = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
-                Player current = plugin.getServer().getPlayer(uuid);
-                BlockDisplay display = activeDisplays.get(uuid);
-                if (current == null || !current.isOnline() || current.isDead() || display == null || !display.isValid()) {
-                    cleanupPlayer(uuid);
-                    return;
-                }
-
-                Location next = current.getLocation();
-                display.teleport(next);
-                lastKnownLocations.put(uuid, next.clone());
-            }, 2L, 2L);
-            movementTasks.put(uuid, movementTask);
-
-            BukkitTask stopTask = plugin.getServer().getScheduler().runTaskLater(plugin, () -> cleanupPlayer(uuid), durationTicks);
-            endTasks.put(uuid, stopTask);
-
             activationDelayTasks.remove(uuid);
+            try {
+                activate(online, block, durationTicks);
+            } catch (RuntimeException failure) {
+                cleanupPlayer(uuid);
+                plugin.getLogger().log(Level.WARNING, "Could not start block disguise for " + uuid, failure);
+            }
         }, delayTicks);
 
         activationDelayTasks.put(uuid, activationTask);
+    }
+
+    private void activate(Player player, Material block, long durationTicks) {
+        UUID uuid = player.getUniqueId();
+        BlockDisplay display = player.getWorld().spawn(player.getLocation(), BlockDisplay.class, spawned -> {
+            spawned.setPersistent(false);
+            spawned.setBlock(block.createBlockData());
+            spawned.setTeleportDuration(1);
+        });
+        if (!display.isValid()) {
+            cleanupPlayer(uuid);
+            return;
+        }
+        activeDisplays.put(uuid, display);
+        if (!player.isInvisible()) {
+            hiddenPlayers.put(uuid, player);
+            player.setInvisible(true);
+        }
+        DrugChatEffects.trackSalvia(player, durationTicks);
+
+        BukkitTask movementTask = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+            Player current = plugin.getServer().getPlayer(uuid);
+            if (current == null || !current.isOnline() || current.isDead() || !display.isValid()) {
+                cleanupPlayer(uuid);
+                return;
+            }
+            display.teleport(current.getLocation());
+        }, 2L, 2L);
+        movementTasks.put(uuid, movementTask);
+
+        BukkitTask stopTask = plugin.getServer().getScheduler().runTaskLater(plugin, () -> cleanupPlayer(uuid), durationTicks);
+        endTasks.put(uuid, stopTask);
     }
 
     public boolean hasEffect(Player player) {
@@ -138,17 +148,15 @@ public class SalviaEffectManager implements Listener {
             activationDelayTask.cancel();
         }
 
+        // The player may already be disconnecting. Only undo invisibility we applied,
+        // and leave any invisibility potion acquired during the disguise intact.
+        Player hidden = hiddenPlayers.remove(uuid);
+        if (hidden != null && hidden.getActivePotionEffects().stream()
+                .noneMatch(effect -> effect.getType().equals(PotionEffectType.INVISIBILITY))) {
+            hidden.setInvisible(false);
+        }
         BlockDisplay display = activeDisplays.remove(uuid);
-        if (display != null && display.isValid()) {
-            display.remove();
-        }
-
-        lastKnownLocations.remove(uuid);
-
-        Player player = plugin.getServer().getPlayer(uuid);
-        if (player != null && player.isOnline()) {
-            player.setInvisible(false);
-        }
+        if (display != null && display.isValid()) display.remove();
     }
 
     @EventHandler
