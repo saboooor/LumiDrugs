@@ -57,7 +57,7 @@ public final class OverdoseWarnings implements Listener {
 
     static Risk assess(int level, int maximum, boolean withdrawal) {
         if (level >= maximum) return withdrawal ? Risk.WITHDRAWAL_HIGH : Risk.HIGH;
-        if (level >= maximum - 1) return withdrawal ? Risk.WITHDRAWAL_NEAR : Risk.NEAR_LIMIT;
+        if (level >= Math.max(1, maximum - 1)) return withdrawal ? Risk.WITHDRAWAL_NEAR : Risk.NEAR_LIMIT;
         return withdrawal ? Risk.WITHDRAWAL : Risk.NONE;
     }
     public static void beforeUse(Player player, String drug) {

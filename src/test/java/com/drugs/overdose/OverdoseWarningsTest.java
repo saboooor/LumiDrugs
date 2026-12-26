@@ -36,6 +36,11 @@ class OverdoseWarningsTest {
         assertEquals(OverdoseWarnings.Risk.WITHDRAWAL_NEAR, OverdoseWarnings.assess(9, 10, true));
         assertEquals(OverdoseWarnings.Risk.WITHDRAWAL_HIGH, OverdoseWarnings.assess(10, 10, true));
     }
+    @Test void oneDoseLimitDoesNotWarnPlayersWithZeroTolerance() {
+        assertEquals(OverdoseWarnings.Risk.NONE, OverdoseWarnings.assess(0, 1, false));
+        assertEquals(OverdoseWarnings.Risk.WITHDRAWAL, OverdoseWarnings.assess(0, 1, true));
+        assertEquals(OverdoseWarnings.Risk.HIGH, OverdoseWarnings.assess(1, 1, false));
+    }
     @Test void remindersAreThrottledButEscalationAndDeliberateRiskWarnSooner() {
         var player = player();
         OverdoseWarnings.send(player, OverdoseWarnings.Risk.WITHDRAWAL, false, 10_000);
