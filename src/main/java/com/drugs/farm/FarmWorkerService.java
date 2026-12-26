@@ -1,10 +1,9 @@
 package com.drugs.farm;
 
-import com.drugs.items.DrugItemMetadata;
-
 import com.drugs.growing.CannabisPlantListener;
 import com.drugs.config.MechanicsConfig;
 import com.drugs.growing.DrugGrowing;
+import com.drugs.items.DrugItemMetadata;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -26,6 +25,9 @@ import java.util.UUID;
 public class FarmWorkerService implements Runnable {
     private static final double MAX_WORK_DISTANCE_SQUARED = 24 * 24;
     private static final double WORK_REACH_DISTANCE_SQUARED = 2.5 * 2.5;
+    // Four full layers per cycle, even when a selection spans the world height.
+    private static final int MAX_BLOCKS_PER_CYCLE = 4 * Farm.MAX_AREA_SIDE * Farm.MAX_AREA_SIDE;
+    private static final int[][] STAND_OFFSETS = {{0, 0}, {1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
     private final FarmManager manager;
     private final DrugGrowing growing;
@@ -47,6 +49,13 @@ public class FarmWorkerService implements Runnable {
 
             World world = Bukkit.getWorld(farm.getWorldId());
             if (world == null || world.getPlayers().stream().noneMatch(Player::isOnline)) {
+                continue;
+            }
+
+            // Overflow and unlinked harvests drop at the controller.
+            Location controller = farm.getControllerLocation();
+            World controllerWorld = controller.getWorld();
+            if (controllerWorld == null || !controllerWorld.isChunkLoaded(controller.getBlockX() >> 4, controller.getBlockZ() >> 4)) {
                 continue;
             }
 
@@ -87,11 +96,15 @@ public class FarmWorkerService implements Runnable {
         int plants = 0;
         int inspected = 0;
         int total = farmVolume(farm);
-        int cursor = farm.getScanCursor();
+        if (total <= 0) return;
+        int limit = Math.min(total, MAX_BLOCKS_PER_CYCLE);
+        int cursor = Math.floorMod(farm.getScanCursor(), total);
 
-        while (inspected < total && (harvests < maxHarvest || plants < maxPlant)) {
+        while (inspected < limit && (harvests < maxHarvest || (plants < maxPlant && !workerSeeds.isEmpty()))) {
             int index = (cursor + inspected) % total;
+            inspected++;
             Block block = blockAtIndex(world, farm, index);
+            if (block == null) continue;
             // A wand selection made on farmland should work on the crops above it.
             if (block.getType() == Material.FARMLAND) block = block.getRelative(0, 1, 0);
 
@@ -101,13 +114,13 @@ public class FarmWorkerService implements Runnable {
                     List<ItemStack> drops = growing.harvestMature(block);
                     if (!drops.isEmpty()) {
                         for (ItemStack drop : drops) {
-                            String type = drop.hasItemMeta() ? com.drugs.items.DrugItemMetadata.getItemType(drop.getItemMeta()) : null;
+                            String type = drop.hasItemMeta() ? DrugItemMetadata.getItemType(drop.getItemMeta()) : null;
                             if (type != null && (type.startsWith("seed_") || type.equals("cannabis_plant"))) workerSeeds.add(drop);
                             else storeOutput(farm, drop);
                         }
                         consumeQuota(workerHarvestQuota, worker.getUniqueId());
                         harvests++;
-                        moveWorker(worker, block.getLocation().add(0.5, 0, 0.5));
+                        worker.swingMainHand();
                     }
                 }
             }
@@ -123,17 +136,15 @@ public class FarmWorkerService implements Runnable {
                         else workerSeeds.remove(seedIndex);
                         plants++;
                         consumeQuota(workerPlantQuota, planter.getUniqueId());
-                        moveWorker(planter, block.getLocation().add(0.5, 0, 0.5));
+                        planter.swingMainHand();
                         world.spawnParticle(Particle.COMPOSTER, block.getLocation().add(0.5, 0.8, 0.5), 4, 0.2, 0.1, 0.2, 0.0);
                         break;
                     }
                 }
             }
-
-            inspected++;
         }
 
-        farm.setScanCursor((cursor + inspected) % Math.max(1, total));
+        farm.setScanCursor((cursor + inspected) % total);
 
         for (ItemStack seed : workerSeeds) {
             storeOutput(farm, seed);
@@ -156,9 +167,8 @@ public class FarmWorkerService implements Runnable {
     }
 
     private Villager selectReachableWorker(List<Villager> workers, Block targetPlant, Map<UUID, Integer> quota) {
-        List<Villager> shuffled = new ArrayList<>(workers);
-        java.util.Collections.shuffle(shuffled, random);
-        for (Villager worker : shuffled) {
+        java.util.Collections.shuffle(workers, random);
+        for (Villager worker : workers) {
             if (quota.getOrDefault(worker.getUniqueId(), 0) > 0 && canReach(worker, targetPlant)) {
                 return worker;
             }
@@ -178,12 +188,13 @@ public class FarmWorkerService implements Runnable {
             return false;
         }
 
-        Location stand = findStandLocation(targetPlant, villager.getLocation());
+        Location workerLocation = villager.getLocation();
+        Location stand = findStandLocation(targetPlant, workerLocation);
         if (stand == null) {
             return false;
         }
 
-        double distSq = villager.getLocation().distanceSquared(stand);
+        double distSq = workerLocation.distanceSquared(stand);
         if (distSq > MAX_WORK_DISTANCE_SQUARED) {
             return false;
         }
@@ -197,15 +208,11 @@ public class FarmWorkerService implements Runnable {
 
     private Location findStandLocation(Block plantBlock, Location workerLocation) {
         Block root = CannabisPlantListener.getRootFernBlock(plantBlock);
-        Block[] candidates = new Block[] {
-                root,
-                root.getRelative(1, 0, 0),
-                root.getRelative(-1, 0, 0),
-                root.getRelative(0, 0, 1),
-                root.getRelative(0, 0, -1)
-        };
         Location nearest = null;
-        for (Block candidate : candidates) {
+        for (int[] offset : STAND_OFFSETS) {
+            int dx = offset[0], dz = offset[1];
+            if (!root.getWorld().isChunkLoaded((root.getX() + dx) >> 4, (root.getZ() + dz) >> 4)) continue;
+            Block candidate = dx == 0 && dz == 0 ? root : root.getRelative(dx, 0, dz);
             if (!isOccupiable(candidate)) continue;
             Location stand = candidate.getLocation().add(0.5, 0, 0.5);
             if (nearest == null || workerLocation.distanceSquared(stand) < workerLocation.distanceSquared(nearest)) nearest = stand;
@@ -214,14 +221,9 @@ public class FarmWorkerService implements Runnable {
     }
 
     private boolean isOccupiable(Block feet) {
-        Block head = feet.getRelative(0, 1, 0);
-        Block ground = feet.getRelative(0, -1, 0);
-        return feet.isPassable() && head.isPassable() && (ground.getType() == Material.FARMLAND || ground.getType().isSolid());
-    }
-
-    private void moveWorker(Villager villager, Location target) {
-        villager.swingMainHand();
-
+        if (!feet.isPassable() || !feet.getRelative(0, 1, 0).isPassable()) return false;
+        Material ground = feet.getRelative(0, -1, 0).getType();
+        return ground == Material.FARMLAND || ground.isSolid();
     }
 
     private int farmVolume(Farm farm) {
@@ -231,13 +233,12 @@ public class FarmWorkerService implements Runnable {
     private Block blockAtIndex(World world, Farm farm, int index) {
         int sizeX = farm.getMaxX() - farm.getMinX() + 1;
         int sizeY = farm.getMaxY() - farm.getMinY() + 1;
-        int sizeZ = farm.getMaxZ() - farm.getMinZ() + 1;
 
-        int x = index % sizeX;
+        int x = farm.getMinX() + index % sizeX;
         int rem = index / sizeX;
-        int y = rem % sizeY;
-        int z = rem / sizeY;
+        int z = farm.getMinZ() + rem / sizeY;
+        if (!world.isChunkLoaded(x >> 4, z >> 4)) return null;
 
-        return world.getBlockAt(farm.getMinX() + x, farm.getMinY() + y, farm.getMinZ() + z);
+        return world.getBlockAt(x, farm.getMinY() + rem % sizeY, z);
     }
 }
