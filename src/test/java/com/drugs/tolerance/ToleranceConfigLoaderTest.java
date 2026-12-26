@@ -75,13 +75,19 @@ class ToleranceConfigLoaderTest {
         }
     }
 
-    @Test void invalidLevelCannotReplaceAWorkingConfigurationWithHalfALoad() throws IOException {
+    @Test void invalidScalingCannotReplaceAWorkingConfigurationWithHalfALoad() throws IOException {
         Path config = folder.resolve("config.yml");
         Files.writeString(config, "tolerance:\n  default: {max-tolerance: 9, effectiveness-scaling: {2: 0.6}}\n");
         ToleranceConfigLoader.load(folder.toFile());
         Files.writeString(config, "tolerance:\n  default: {max-tolerance: 1, effectiveness-scaling: {bad: 0.1}}\n");
         var problem = assertThrows(IllegalArgumentException.class, () -> ToleranceConfigLoader.load(folder.toFile()));
         assertTrue(problem.getMessage().contains("bad"));
+        assertEquals(9, ToleranceConfigLoader.getMaxTolerance("custom"));
+        assertEquals(0.6, ToleranceConfigLoader.getEffectivenessMultiplier("custom", 2));
+
+        Files.writeString(config, "tolerance:\n  default: {max-tolerance: 1, effectiveness-scaling: [0.5, 0.1]}\n");
+        problem = assertThrows(IllegalArgumentException.class, () -> ToleranceConfigLoader.load(folder.toFile()));
+        assertTrue(problem.getMessage().contains("default.effectiveness-scaling"));
         assertEquals(9, ToleranceConfigLoader.getMaxTolerance("custom"));
         assertEquals(0.6, ToleranceConfigLoader.getEffectivenessMultiplier("custom", 2));
     }

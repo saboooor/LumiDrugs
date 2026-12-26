@@ -31,6 +31,9 @@ public class ToleranceConfigLoader {
         if (section == null) return defaults;
         Map<Integer, Double> levels = new HashMap<>(defaults.scaling());
         ConfigurationSection scale = section.getConfigurationSection("effectiveness-scaling");
+        if (scale == null && section.isSet("effectiveness-scaling")) {
+            throw new IllegalArgumentException("Expected a level map at " + section.getCurrentPath() + ".effectiveness-scaling");
+        }
         if (scale != null) {
             for (String key : scale.getKeys(false)) {
                 int level;
