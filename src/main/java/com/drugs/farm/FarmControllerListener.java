@@ -36,8 +36,9 @@ public class FarmControllerListener implements Listener {
     private final Map<UUID, String> openControllers = new HashMap<>();
 
     private final FarmManager manager;
-    private final Map<Player, Location> pos1 = new HashMap<>();
-    private final Map<Player, Location> pos2 = new HashMap<>();
+    private final Map<UUID, Corner> pendingCorners = new HashMap<>();
+
+    private record Corner(Farm farm, Action action, Location location) {}
 
     public FarmControllerListener(FarmManager manager) {
         this.manager = manager;
@@ -154,6 +155,7 @@ public class FarmControllerListener implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         selectingChest.remove(event.getPlayer().getUniqueId());
         openControllers.remove(event.getPlayer().getUniqueId());
+        pendingCorners.remove(event.getPlayer().getUniqueId());
     }
 
     public void handleDialogAction(Player player, String action) {
@@ -234,43 +236,43 @@ public class FarmControllerListener implements Listener {
         event.getPlayer().sendMessage(ChatColor.GREEN + "Farm output chest set.");
     }
 
-    @EventHandler
+    @EventHandler(ignoreCancelled = true)
     public void onWandInteract(PlayerInteractEvent event) {
-        ItemStack inHand = event.getItem();
-        if (inHand == null || !inHand.hasItemMeta()) {
-            return;
-        }
-
-        String areaFarmId = FarmItems.parseFarmId(inHand, FarmItems.ITEM_TYPE_AREA_WAND);
-        if (areaFarmId == null || event.getClickedBlock() == null) {
-            return;
-        }
+        Action action = event.getAction();
+        if ((action != Action.LEFT_CLICK_BLOCK && action != Action.RIGHT_CLICK_BLOCK)
+                || event.getClickedBlock() == null || event.getHand() == null) return;
+        String farmId = FarmItems.parseFarmId(event.getItem(), FarmItems.ITEM_TYPE_AREA_WAND);
+        if (farmId == null) return;
 
         event.setCancelled(true);
-        Farm farm = manager.getByFarmId(areaFarmId);
-        if (farm == null) return;
-
-        if (event.getAction() == Action.LEFT_CLICK_BLOCK) {
-            pos1.put(event.getPlayer(), event.getClickedBlock().getLocation());
-            event.getPlayer().sendActionBar(ChatColor.AQUA + "Pos1: " + format(event.getClickedBlock().getLocation()));
-        } else if (event.getAction() == Action.RIGHT_CLICK_BLOCK) {
-            pos2.put(event.getPlayer(), event.getClickedBlock().getLocation());
-            event.getPlayer().sendActionBar(ChatColor.AQUA + "Pos2: " + format(event.getClickedBlock().getLocation()));
+        Player player = event.getPlayer();
+        UUID playerId = player.getUniqueId();
+        Corner previous = pendingCorners.remove(playerId);
+        Farm farm = manager.getByFarmId(farmId);
+        if (farm == null || manager.getByController(farm.getControllerLocation()) != farm) {
+            player.sendMessage(ChatColor.RED + "Place this farm's controller before selecting its area.");
+            return;
         }
 
-        if (pos1.containsKey(event.getPlayer()) && pos2.containsKey(event.getPlayer())) {
-            Location first = pos1.remove(event.getPlayer());
-            Location second = pos2.remove(event.getPlayer());
-            if (first != null && second != null && first.getWorld() != null && first.getWorld().equals(second.getWorld())) {
-                if (!farm.canApplyRegion(first, second)) {
-                    event.getPlayer().sendMessage(ChatColor.RED + "Farm area too large. Max size is 16x16 blocks.");
-                    return;
-                }
-                farm.setRegion(first.getWorld(), first, second);
-                consumeAreaWand(event.getPlayer(), areaFarmId);
-                event.getPlayer().sendMessage(ChatColor.GREEN + "Farm area updated.");
-            }
+        Location point = event.getClickedBlock().getLocation();
+        if (!event.getClickedBlock().getWorld().equals(farm.getControllerLocation().getWorld())) {
+            player.sendMessage(ChatColor.RED + "Select the farm area in the controller's world.");
+            return;
         }
+        player.sendActionBar(ChatColor.AQUA + (action == Action.LEFT_CLICK_BLOCK ? "Pos1: " : "Pos2: ") + format(point));
+        if (previous == null || previous.farm() != farm || previous.action() == action) {
+            pendingCorners.put(playerId, new Corner(farm, action, point));
+            return;
+        }
+        if (!farm.canApplyRegion(previous.location(), point)) {
+            player.sendMessage(ChatColor.RED + "Farm area too large. Max size is 16x16 blocks.");
+            return;
+        }
+
+        farm.setRegion(point.getWorld(), previous.location(), point);
+        decrementHeld(player, event.getHand());
+        manager.save();
+        player.sendMessage(ChatColor.GREEN + "Farm area updated.");
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -304,20 +306,10 @@ public class FarmControllerListener implements Listener {
             return;
         }
 
-        decrementHeld(event.getPlayer());
+        decrementHeld(event.getPlayer(), EquipmentSlot.HAND);
         event.getPlayer().sendMessage(ChatColor.LIGHT_PURPLE + "Villager assigned to farm " + farm.getFarmId() + ".");
         AchievementManager.processTrigger(event.getPlayer(), "assign_farm_worker");
         event.setCancelled(true);
-    }
-
-    private void consumeAreaWand(Player player, String farmId) {
-        for (int i = 0; i < player.getInventory().getSize(); i++) {
-            ItemStack stack = player.getInventory().getItem(i);
-            if (farmId.equals(FarmItems.parseFarmId(stack, FarmItems.ITEM_TYPE_AREA_WAND))) {
-                player.getInventory().setItem(i, null);
-                return;
-            }
-        }
     }
 
     private void openControllerDialog(Player player, Farm farm) {
@@ -354,12 +346,11 @@ public class FarmControllerListener implements Listener {
         return false;
     }
 
-    private void decrementHeld(Player player) {
-        ItemStack held = player.getInventory().getItemInMainHand();
-        held.setAmount(held.getAmount() - 1);
-        if (held.getAmount() <= 0) {
-            player.getInventory().setItemInMainHand(null);
-        }
+    private void decrementHeld(Player player, EquipmentSlot hand) {
+        var inventory = player.getInventory();
+        ItemStack held = hand == EquipmentSlot.HAND ? inventory.getItemInMainHand() : inventory.getItemInOffHand();
+        if (held.getAmount() <= 1) inventory.setItem(hand, null);
+        else held.setAmount(held.getAmount() - 1);
     }
 
     private String farmInfo(Farm farm) {
