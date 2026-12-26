@@ -91,6 +91,21 @@ class FamilyRecipeReloadTest {
             reload(plugin);
             bukkit.verify(() -> Bukkit.removeRecipe(any(), anyBoolean()), never());
             bukkit.verify(Bukkit::updateRecipes, never());
+
+            // Reusing a former drug ID for a cure must publish the new recipe in the same reload.
+            Files.writeString(family, "drugs:\n  sample:\n    item: {material: SUGAR}\n");
+            reload(plugin);
+            bukkit.clearInvocations();
+            Files.writeString(family, "cures:\n  sample: {material: PAPER}\n");
+            reload(plugin);
+            bukkit.verify(() -> Bukkit.removeRecipe(new NamespacedKey("lumidrugs", "sample"), false));
+            bukkit.verify(() -> Bukkit.addRecipe(shaped.constructed().getLast(), false));
+            bukkit.verify(Bukkit::updateRecipes);
+            bukkit.clearInvocations();
+            Files.delete(family);
+            reload(plugin);
+            bukkit.verify(() -> Bukkit.removeRecipe(new NamespacedKey("lumidrugs", "sample"), false));
+            bukkit.verify(() -> Bukkit.addRecipe(any(), anyBoolean()), never());
         }
     }
 

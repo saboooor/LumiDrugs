@@ -30,7 +30,9 @@ public class DrugRecipeHelper {
     /** Remove only keys actually registered for the previous family definitions. */
     public static void removeRecipes(Plugin plugin, Set<String> ids) {
         if (ids.isEmpty()) return;
-        removeMatching(key -> key.getNamespace().equals(plugin.namespace()) && ids.contains(key.getKey()));
+        // Another registry may already have replaced a retired ID in this reload batch.
+        removeMatching(key -> key.getNamespace().equals(plugin.namespace()) && ids.contains(key.getKey())
+                && !RecipeUpdates.hasPendingReplacement(key));
     }
 
     public static void clear() {

@@ -28,6 +28,9 @@ public final class RecipeUpdates {
         pending.put(key, recipe);
         if (batches == 0) publish();
     }
+    static boolean hasPendingReplacement(NamespacedKey key) {
+        return pending.containsKey(key);
+    }
     public static void remove(NamespacedKey key) {
         pending.remove(key);
         removals.add(key);
