@@ -1,5 +1,6 @@
 package com.drugs.addiction;
 
+import com.drugs.items.DrugItemMetadata;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -25,7 +26,6 @@ public class CureProfile {
     private final double reducePoints;
     private final int blockWithdrawalSeconds;
 
-    private final String strippedDisplayName;
     private final ItemStack cachedItem;
     private final List<String> formattedLore;
 
@@ -50,7 +50,6 @@ public class CureProfile {
         this.reducePoints = reducePoints;
         this.blockWithdrawalSeconds = blockWithdrawalSeconds;
 
-        this.strippedDisplayName = ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', displayName));
         List<String> tempLore = new ArrayList<>();
         for (String line : this.lore) {
             tempLore.add(ChatColor.translateAlternateColorCodes('&', line));
@@ -72,7 +71,7 @@ public class CureProfile {
         if (meta != null) {
             meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', displayName));
             meta.setLore(new ArrayList<>(formattedLore));
-            com.drugs.items.DrugItemMetadata.setItemType(meta, id);
+            DrugItemMetadata.setItemType(meta, id);
             item.setItemMeta(meta);
         }
         return item;
@@ -80,10 +79,7 @@ public class CureProfile {
 
     public boolean matches(ItemStack item) {
         if (item == null || item.getType() != material || !item.hasItemMeta()) return false;
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null || !meta.hasDisplayName()) return false;
-        String itemName = ChatColor.stripColor(meta.getDisplayName());
-        return itemName.equalsIgnoreCase(strippedDisplayName);
+        return id.equalsIgnoreCase(DrugItemMetadata.getItemType(item.getItemMeta()));
     }
 
     public String getId() {
