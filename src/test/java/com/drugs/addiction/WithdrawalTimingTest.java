@@ -73,11 +73,17 @@ class WithdrawalTimingTest {
             assertEquals(Map.of("cocaine", 2400), AddictionManager.getWithdrawalTimers(player, START));
             assertEquals(Map.of("cocaine", 1200), AddictionManager.getWithdrawalTimers(player, START + 60_000));
             assertTrue(AddictionManager.getWithdrawalTimers(player, START + 120_001).isEmpty());
+            assertFalse(AddictionManager.hasActiveWithdrawal(player));
+            config.when(() -> AddictionConfigLoader.getDrugProfile("cocaine")).thenReturn(profile(false, 0, 3));
+            assertTrue(AddictionManager.hasActiveWithdrawal(player)); // Indefinite withdrawal.
+            state.setWithdrawalBlockedUntilMillis(Long.MAX_VALUE);
+            assertFalse(AddictionManager.hasActiveWithdrawal(player));
             state.setWithdrawalBlockedUntilMillis(START + 30_000);
             assertTrue(AddictionManager.getWithdrawalTimers(player, START).isEmpty());
             state.setWithdrawalBlockedUntilMillis(0);
             state.setWithdrawalActive(false);
             assertTrue(AddictionManager.getWithdrawalTimers(player, START).isEmpty());
+            assertFalse(AddictionManager.hasActiveWithdrawal(player));
         } finally { data.remove(uuid); }
     }
     @Test void realWithdrawalLifecycleStopsOnceAddictionHasDecayed() throws Exception {
@@ -98,6 +104,7 @@ class WithdrawalTimingTest {
             process.invoke(null, player, state, profile, START + 60_000);
             assertEquals(1200, WithdrawalTiming.remainingTicks(state, profile, START + 60_000));
             verify(player, times(1)).sendMessage(anyString());
+            warnings.verify(() -> OverdoseWarnings.check(player), times(1));
             decay.invoke(null, state, profile, START + 120_001);
             process.invoke(null, player, state, profile, START + 120_001);
             assertFalse(state.isWithdrawalActive());

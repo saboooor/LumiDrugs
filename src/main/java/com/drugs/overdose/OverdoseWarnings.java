@@ -14,6 +14,7 @@ import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.util.*;
+import java.util.function.ToIntFunction;
 
 /** Private, generic warnings never name a hidden added drug or claim withdrawal changes the overdose formula. */
 public final class OverdoseWarnings implements Listener {
@@ -33,9 +34,25 @@ public final class OverdoseWarnings implements Listener {
 
     public OverdoseWarnings(Plugin plugin) {
         notices.clear();
-        task = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-            for (Player player : Bukkit.getOnlinePlayers()) check(player);
-        }, 100L, 100L);
+        task = Bukkit.getScheduler().runTaskTimer(plugin, OverdoseWarnings::checkOnlinePlayers, 100L, 100L);
+    }
+
+    private static boolean enabled() {
+        if (MechanicsConfig.isOverdoseWarningsEnabled()) return true;
+        notices.clear();
+        return false;
+    }
+
+    private static void checkOnlinePlayers() {
+        if (!enabled()) return;
+        var players = Bukkit.getOnlinePlayers();
+        if (players.isEmpty()) return;
+        // Share one snapshot for this pass only. The next pass sees any configuration reload.
+        Set<String> drugs = DrugRegistry.getRegisteredDrugNames();
+        Map<String, Integer> limits = new HashMap<>();
+        for (String drug : drugs) limits.put(drug, ToleranceConfigLoader.getMaxTolerance(drug));
+        ToIntFunction<String> maximum = limits::get;
+        for (Player player : players) check(player, drugs, maximum);
     }
 
     static Risk assess(int level, int maximum, boolean withdrawal) {
@@ -43,22 +60,26 @@ public final class OverdoseWarnings implements Listener {
         if (level >= maximum - 1) return withdrawal ? Risk.WITHDRAWAL_NEAR : Risk.NEAR_LIMIT;
         return withdrawal ? Risk.WITHDRAWAL : Risk.NONE;
     }
-    private static Risk risk(Player player, String drug, boolean withdrawal) {
-        return assess(ToleranceTracker.getToleranceLevel(player, drug), ToleranceConfigLoader.getMaxTolerance(drug), withdrawal);
-    }
     public static void beforeUse(Player player, String drug) {
-        Risk risk = risk(player, drug, AddictionManager.hasActiveWithdrawal(player));
+        if (!enabled()) return;
+        Risk risk = assess(ToleranceTracker.getToleranceLevel(player, drug),
+                ToleranceConfigLoader.getMaxTolerance(drug), AddictionManager.hasActiveWithdrawal(player));
         // A deliberate dangerous dose bypasses the normal reminder delay, with a short
         // duplicate guard for two profiles being applied during one laced-item interaction.
         if (risk != Risk.NONE) send(player, risk, risk == Risk.HIGH || risk == Risk.WITHDRAWAL_HIGH, System.currentTimeMillis());
     }
     public static void check(Player player) {
+        if (!enabled()) return;
+        check(player, DrugRegistry.getRegisteredDrugNames(), ToleranceConfigLoader::getMaxTolerance);
+    }
+    private static void check(Player player, Set<String> drugs, ToIntFunction<String> maximum) {
         if (player.isDead() || player.hasMetadata("NPC")) { notices.remove(player.getUniqueId()); return; }
         boolean withdrawal = AddictionManager.hasActiveWithdrawal(player);
         Risk strongest = withdrawal ? Risk.WITHDRAWAL : Risk.NONE;
-        for (String drug : DrugRegistry.getRegisteredDrugNames()) {
-            Risk current = risk(player, drug, withdrawal);
+        for (String drug : drugs) {
+            Risk current = assess(ToleranceTracker.getToleranceLevel(player, drug), maximum.applyAsInt(drug), withdrawal);
             if (current.ordinal() > strongest.ordinal()) strongest = current;
+            if (strongest == Risk.HIGH || strongest == Risk.WITHDRAWAL_HIGH) break;
         }
         send(player, strongest, false, System.currentTimeMillis());
     }
