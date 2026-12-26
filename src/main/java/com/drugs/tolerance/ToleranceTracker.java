@@ -146,8 +146,9 @@ public class ToleranceTracker {
         Map<String, Long> playerTimestamps = lastUseTimestamps.getOrDefault(uuid, Collections.emptyMap());
         boolean changed = false;
 
-        for (String drugId : new HashSet<>(playerTolerance.keySet())) {
-            int level = playerTolerance.get(drugId);
+        for (var entry : playerTolerance.entrySet()) {
+            String drugId = entry.getKey();
+            int level = entry.getValue();
             if (level <= 0) continue;
 
             long lastUsed = playerTimestamps.getOrDefault(drugId, 0L);
@@ -161,10 +162,7 @@ public class ToleranceTracker {
                 changed = true;
 
                 // Grant Clean Slate if it decays from max to 0
-                String key = uuid + ":" + drugId.toLowerCase();
-                if (newLevel == 0 && cleanSlateProgress.contains(key)) {
-                    cleanSlateProgress.remove(key);
-                    
+                if (newLevel == 0 && cleanSlateProgress.remove(uuid + ":" + drugId)) {
                     Map<String, Object> context = AchievementManager.createContext();
                     context.put("drug_id", drugId);
                     AchievementManager.processTrigger(player, "decay_full", context);
