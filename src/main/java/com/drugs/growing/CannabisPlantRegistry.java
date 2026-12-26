@@ -1,5 +1,6 @@
 package com.drugs.growing;
 
+import com.drugs.config.YamlFileLoader;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -15,6 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public class CannabisPlantRegistry {
     private static final Map<String, String> plants = new ConcurrentHashMap<>();
     private static File file;
+    private static boolean loaded;
 
     public static void init(File dataFolder) {
         file = new File(dataFolder, "cannabis_plants.yml");
@@ -53,7 +55,7 @@ public class CannabisPlantRegistry {
     }
 
     public static void save() {
-        if (file == null) return;
+        if (!loaded) return;
         YamlConfiguration yaml = new YamlConfiguration();
         for (Map.Entry<String, String> entry : plants.entrySet()) {
             yaml.set(entry.getKey(), entry.getValue());
@@ -66,15 +68,17 @@ public class CannabisPlantRegistry {
     }
 
     public static void load() {
+        if (file == null) return;
+        loaded = false;
+        YamlConfiguration yaml = YamlFileLoader.loadData(file);
         plants.clear();
-        if (file == null || !file.exists()) return;
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
         for (String key : yaml.getKeys(false)) {
             String value = yaml.getString(key);
             if (value != null) {
                 plants.put(key, value.toLowerCase());
             }
         }
+        loaded = true;
     }
 
 

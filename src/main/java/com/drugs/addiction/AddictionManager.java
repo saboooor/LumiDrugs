@@ -1,6 +1,7 @@
 package com.drugs.addiction;
 
 import com.drugs.DrugsV2;
+import com.drugs.config.YamlFileLoader;
 import com.drugs.status.DrugStatusTracker;
 
 import org.bukkit.Bukkit;
@@ -25,7 +26,6 @@ public class AddictionManager {
 
     private static final Map<UUID, Map<String, AddictionState>> addictionData = new ConcurrentHashMap<>();
     private static File dataFile;
-    private static FileConfiguration dataConfig;
 
     private static int heartbeatTaskId = -1;
     private static int autosaveTaskId = -1;
@@ -327,18 +327,10 @@ public class AddictionManager {
     }
 
     private static void loadData(File dataFolder) {
-        if (dataFile == null) {
-            dataFile = new File(dataFolder, "addiction_data.yml");
-        }
-        if (!dataFile.exists()) {
-            try {
-                dataFile.createNewFile();
-            } catch (IOException e) {
-                Bukkit.getLogger().severe("[LumiDrugs] Failed to create addiction_data.yml: " + e.getMessage());
-            }
-        }
-
-        dataConfig = YamlConfiguration.loadConfiguration(dataFile);
+        dataFile = null;
+        File source = new File(dataFolder, "addiction_data.yml");
+        var dataConfig = YamlFileLoader.loadData(source, "players");
+        dataFile = source;
         addictionData.clear();
 
         ConfigurationSection playersSection = dataConfig.getConfigurationSection("players");

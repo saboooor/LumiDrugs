@@ -3,6 +3,7 @@ package com.drugs.growing;
 import com.drugs.DrugsV2;
 import com.drugs.achievements.AchievementManager;
 import com.drugs.achievements.NativeAdvancements;
+import com.drugs.config.YamlFileLoader;
 import com.drugs.items.DrugItemMetadata;
 import com.drugs.recipes.RecipeUpdates;
 import com.drugs.strains.StrainConfigLoader;
@@ -51,8 +52,8 @@ public final class DrugGrowing implements Listener {
     public DrugGrowing(DrugsV2 plugin) {
         this.plugin = plugin;
         file = new File(plugin.getDataFolder(), "ingredient_plants.yml");
+        var saved = YamlFileLoader.loadData(file);
         reloadConfiguration();
-        var saved = YamlConfiguration.loadConfiguration(file);
         for (String key : saved.getKeys(false)) {
             String crop = saved.getString(key + ".crop");
             if (crops.containsKey(crop)) plants.put(key, new Plant(crop, Math.max(0, saved.getInt(key + ".elapsed"))));

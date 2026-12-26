@@ -1,6 +1,7 @@
 package com.drugs.bong;
 
 import com.drugs.config.MechanicsConfig;
+import com.drugs.config.YamlFileLoader;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -62,6 +63,7 @@ public final class BongRegistry {
 
     private static final Map<String, BongData> bongs = new ConcurrentHashMap<>();
     private static File file;
+    private static boolean loaded;
 
     private BongRegistry() {}
 
@@ -113,7 +115,7 @@ public final class BongRegistry {
     }
 
     public static void save() {
-        if (file == null) return;
+        if (!loaded) return;
         YamlConfiguration yaml = new YamlConfiguration();
         for (Map.Entry<String, BongData> entry : bongs.entrySet()) {
             String base = entry.getKey();
@@ -135,9 +137,10 @@ public final class BongRegistry {
     }
 
     public static void load() {
+        if (file == null) return;
+        loaded = false;
+        YamlConfiguration yaml = YamlFileLoader.loadData(file);
         bongs.clear();
-        if (file == null || !file.exists()) return;
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
         for (String node : yaml.getKeys(false)) {
             String worldId = yaml.getString(node + ".world");
             if (worldId == null) continue;
@@ -163,6 +166,7 @@ public final class BongRegistry {
             Location location = new Location(world, x, y, z);
             bongs.put(key(location), new BongData(location, yaw, displays, interaction, durability));
         }
+        loaded = true;
     }
 
     public static void respawnMissing(BongListener listener) {
