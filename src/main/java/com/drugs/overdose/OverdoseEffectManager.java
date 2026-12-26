@@ -332,6 +332,10 @@ public class OverdoseEffectManager {
         return false;
     }
     
+    static boolean isEnabled() {
+        return enabled;
+    }
+
     public static int getThreshold() {
         return threshold;
     }

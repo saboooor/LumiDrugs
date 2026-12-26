@@ -41,8 +41,33 @@ class OverdoseOutcomeTest {
     }
 
     @AfterEach void reset() throws IOException {
+        ToleranceTracker.resetAllTolerance(player);
         OverdoseEffectManager.resetOverdoseCounts(player);
         load("settings: {}");
+    }
+
+    @Test void firstAttemptCanEarnOnlyOneOutcomeWithTheRealCounter() throws IOException {
+        when(player.getUniqueId()).thenReturn(id);
+        when(player.getName()).thenReturn("Alex");
+        when(player.isDead()).thenAnswer(call -> dead.get());
+        doAnswer(call -> { dead.set(true); return null; }).when(player).setHealth(0);
+        try (var config = mockStatic(ToleranceConfigLoader.class);
+             var achievements = mockStatic(AchievementManager.class);
+             var plugin = mockStatic(DrugsV2.class)) {
+            achievements.when(AchievementManager::createContext).thenCallRealMethod();
+            config.when(() -> ToleranceConfigLoader.getMaxTolerance("coffee")).thenReturn(1);
+            ToleranceTracker.onDrugUse(player, "coffee");
+            load("""
+                    settings: {threshold: 1}
+                    default:
+                      effects: [{type: death}]
+                    """);
+            OverdoseTracker.handleOveruse(player, "coffee");
+            achievements.verify(() -> AchievementManager.processTrigger(
+                    eq(player), eq("overdose_death"), anyMap()));
+            achievements.verify(() -> AchievementManager.processTrigger(
+                    eq(player), eq("overdose_survive"), anyMap()), never());
+        }
     }
 
     @Test void configuredDeathHappensOnceAndPreservesLaterMessages() throws IOException {
@@ -55,6 +80,19 @@ class OverdoseOutcomeTest {
         verify(player).setHealth(0);
         verify(player).sendMessage("later");
         verify(player, never()).sendMessage(contains("too tolerant"));
+    }
+
+    @Test void disabledOverdosesDoNotRecordAnAttemptOrAwardSurvival() throws IOException {
+        when(player.getUniqueId()).thenReturn(id);
+        load("settings: {enabled: false}");
+        try (var config = mockStatic(ToleranceConfigLoader.class);
+             var achievements = mockStatic(AchievementManager.class)) {
+            config.when(() -> ToleranceConfigLoader.getMaxTolerance("coffee")).thenReturn(1);
+            ToleranceTracker.onDrugUse(player, "coffee");
+            OverdoseTracker.handleOveruse(player, "coffee");
+            org.junit.jupiter.api.Assertions.assertEquals(0, ToleranceTracker.getOverdoseAttempts(player, "coffee"));
+            achievements.verifyNoInteractions();
+        }
     }
 
     @Test void lethalDamageAlsoCountsWithoutAnotherHealthWrite() throws IOException {
@@ -110,6 +148,8 @@ class OverdoseOutcomeTest {
             addiction.verify(() -> AddictionManager.onDrugUse(player, "coffee"));
             achievements.verify(() -> AchievementManager.processTrigger(
                     player, "overdose_death", Map.of("drug_id", "coffee")), fatal ? times(1) : never());
+            achievements.verify(() -> AchievementManager.processTrigger(
+                    player, "overdose_survive", Map.of("drug_id", "coffee", "attempt", attempt)), fatal ? never() : times(1));
         }
     }
 }

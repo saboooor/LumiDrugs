@@ -186,15 +186,6 @@ public class ToleranceTracker {
         int current = map.getOrDefault(id, 0);
         current++;
         map.put(id, current);
-        
-        // Trigger overdose survival achievement if they're not dead yet
-        if (current > 0 && current < 3) {
-            Map<String, Object> context = AchievementManager.createContext();
-            context.put("drug_id", drugId);
-            context.put("attempt", current);
-            AchievementManager.processTrigger(player, "overdose_survive", context);
-        }
-        
         return current;
     }
 
