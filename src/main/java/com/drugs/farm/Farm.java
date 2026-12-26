@@ -13,16 +13,24 @@ public class Farm {
     public static final int MAX_WORKERS = 5;
 
     private final String farmId;
-    private final Location controllerLocation;
+    private final FarmLocation controllerLocation;
     private UUID worldId;
-    private Location outputChest;
+    private FarmLocation outputChest;
     private boolean dropOverflowItems = true;
 
     public boolean shouldDropOverflowItems() { return dropOverflowItems; }
     public void setDropOverflowItems(boolean dropOverflowItems) { this.dropOverflowItems = dropOverflowItems; }
 
-    public Location getOutputChest() { return outputChest == null ? null : outputChest.clone(); }
-    public void setOutputChest(Location location) { outputChest = location == null ? null : location.clone(); }
+    public Location getOutputChest() {
+        if (outputChest == null) return null;
+        Location location = outputChest.resolve();
+        return location.getWorld() == null ? null : location;
+    }
+
+    public void setOutputChest(Location location) { outputChest = location == null ? null : new FarmLocation(location); }
+    void restoreOutputChest(String raw) { outputChest = FarmLocation.parse(raw); }
+    String outputChestKey() { return outputChest == null ? null : outputChest.key(); }
+
     private boolean regionDefined;
     private int minX;
     private int minY;
@@ -35,16 +43,20 @@ public class Farm {
     private int scanCursor = 0;
 
     public Farm(String farmId, Location controllerLocation) {
+        this(farmId, new FarmLocation(controllerLocation));
+    }
+
+    Farm(String farmId, FarmLocation controllerLocation) {
         this.farmId = farmId;
         this.controllerLocation = controllerLocation;
-        if (controllerLocation.getWorld() != null) {
-            this.worldId = controllerLocation.getWorld().getUID();
-        }
+        this.worldId = controllerLocation.worldId();
     }
 
     public String getFarmId() { return farmId; }
     public UUID getWorldId() { return worldId; }
-    public Location getControllerLocation() { return controllerLocation; }
+    public Location getControllerLocation() { return controllerLocation.resolve(); }
+    String controllerKey() { return controllerLocation.key(); }
+    boolean isControllerAvailable() { return controllerLocation.world() != null; }
     public Set<UUID> getAssignedVillagers() { return assignedVillagers; }
     public boolean isEnabled() { return enabled; }
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
@@ -58,8 +70,12 @@ public class Farm {
     }
 
     public void setRegion(World world, Location first, Location second) {
+        setRegionById(world.getUID(), first, second);
+    }
+
+    void setRegionById(UUID worldId, Location first, Location second) {
         this.regionDefined = true;
-        this.worldId = world.getUID();
+        this.worldId = worldId;
         this.minX = Math.min(first.getBlockX(), second.getBlockX());
         this.minY = Math.min(first.getBlockY(), second.getBlockY());
         this.minZ = Math.min(first.getBlockZ(), second.getBlockZ());
