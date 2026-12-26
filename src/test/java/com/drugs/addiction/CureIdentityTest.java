@@ -78,4 +78,13 @@ class CureIdentityTest {
             }
         }
     }
+
+    @Test void aDrugWithTheSameIdAndMaterialCannotAlsoActAsACure() {
+        try (var metadata = mockStatic(DrugItemMetadata.class)) {
+            metadata.when(() -> DrugItemMetadata.getItemType(meta)).thenReturn("first");
+            metadata.when(() -> DrugItemMetadata.getDrugId(meta)).thenReturn("first");
+            assertNull(CureRegistry.getProfileFromItem(item));
+            assertFalse(CureRegistry.getProfileById("first").matches(item));
+        }
+    }
 }

@@ -1,7 +1,6 @@
 package com.drugs.addiction;
 
 import com.drugs.DrugsV2;
-import com.drugs.items.DrugItemMetadata;
 import com.drugs.recipes.DrugRecipeHelper;
 
 import org.bukkit.Bukkit;
@@ -58,8 +57,7 @@ public class CureRegistry {
     }
 
     public static CureProfile getProfileFromItem(ItemStack item) {
-        if (item == null || !item.hasItemMeta()) return null;
-        String type = DrugItemMetadata.getItemType(item.getItemMeta());
+        String type = CureProfile.cureId(item);
         if (type == null) return null;
         CureProfile profile = cureProfiles.get(type.toLowerCase(Locale.ROOT));
         if (profile == null || !profile.isEnabled() || !profile.isItemEnabled()) return null;

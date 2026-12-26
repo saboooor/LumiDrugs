@@ -78,8 +78,14 @@ public class CureProfile {
     }
 
     public boolean matches(ItemStack item) {
-        if (item == null || item.getType() != material || !item.hasItemMeta()) return false;
-        return id.equalsIgnoreCase(DrugItemMetadata.getItemType(item.getItemMeta()));
+        return item != null && item.getType() == material && id.equalsIgnoreCase(cureId(item));
+    }
+
+    static String cureId(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) return null;
+        ItemMeta meta = item.getItemMeta();
+        // Drugs also carry item_type and can share a configured cure's ID and material.
+        return DrugItemMetadata.getDrugId(meta) == null ? DrugItemMetadata.getItemType(meta) : null;
     }
 
     public String getId() {
