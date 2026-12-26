@@ -4,7 +4,6 @@ import com.drugs.DrugsV2;
 import com.drugs.status.DrugStatusTracker;
 
 import org.bukkit.Bukkit;
-import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
@@ -33,7 +32,7 @@ public class LsdEffectManager implements Listener {
     private final Map<UUID, BukkitTask> activationDelayTasks = new HashMap<>();
     private final Map<UUID, Integer> activationTicks = new HashMap<>();
     private final Map<UUID, Integer> completionTicks = new HashMap<>();
-    private final Map<UUID, Location> lastKnownLocations = new HashMap<>();
+    private final Map<UUID, PortalVisual> visuals = new HashMap<>();
 
     public LsdEffectManager(DrugsV2 plugin) {
         this.plugin = plugin;
@@ -57,9 +56,9 @@ public class LsdEffectManager implements Listener {
                 return;
             }
 
-            Location initialLocation = online.getLocation().getBlock().getLocation();
-            online.sendBlockChange(initialLocation, portalBlock);
-            lastKnownLocations.put(uuid, initialLocation);
+            PortalVisual visual = new PortalVisual(portalBlock);
+            visual.update(online, Bukkit.getCurrentTick());
+            visuals.put(uuid, visual);
 
             DrugStatusTracker.applyEffect(online, drugId, new PotionEffect(PotionEffectType.NAUSEA, (int) durationTicks, 0, false, true, true));
 
@@ -70,14 +69,7 @@ public class LsdEffectManager implements Listener {
                     return;
                 }
 
-                Location previous = lastKnownLocations.get(uuid);
-                if (previous != null) {
-                    current.sendBlockChange(previous, previous.getBlock().getBlockData());
-                }
-
-                Location next = current.getLocation().getBlock().getLocation();
-                current.sendBlockChange(next, portalBlock);
-                lastKnownLocations.put(uuid, next);
+                visual.update(current, Bukkit.getCurrentTick());
             }, 2L, 2L);
             activeTasks.put(uuid, moveTask);
 
@@ -117,7 +109,7 @@ public class LsdEffectManager implements Listener {
     }
 
     public void cleanupAll() {
-        for (UUID uuid : lastKnownLocations.keySet().toArray(new UUID[0])) {
+        for (UUID uuid : visuals.keySet().toArray(new UUID[0])) {
             cleanupPlayer(uuid);
         }
 
@@ -159,11 +151,11 @@ public class LsdEffectManager implements Listener {
             activationDelayTask.cancel();
         }
 
-        Location last = lastKnownLocations.remove(uuid);
-        if (last == null) return; // A pending portal has not changed blocks or applied nausea.
+        PortalVisual visual = visuals.remove(uuid);
+        if (visual == null) return; // A pending portal has not changed blocks or applied nausea.
         Player player = plugin.getServer().getPlayer(uuid);
         if (player != null && player.isOnline()) {
-            player.sendBlockChange(last, last.getBlock().getBlockData());
+            visual.clear(player);
             if (DrugStatusTracker.isSource(player, drugId, PotionEffectType.NAUSEA)) {
                 player.removePotionEffect(PotionEffectType.NAUSEA);
             }
