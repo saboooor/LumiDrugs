@@ -143,7 +143,7 @@ public class LsdEffectManager implements Listener {
     private void cleanupPlayer(UUID uuid) {
         String drugId = sources.remove(uuid);
         activationTicks.remove(uuid);
-        completionTicks.remove(uuid);
+        Integer endTick = completionTicks.remove(uuid);
         BukkitTask activeTask = activeTasks.remove(uuid);
         if (activeTask != null) {
             activeTask.cancel();
@@ -165,9 +165,19 @@ public class LsdEffectManager implements Listener {
         if (player != null && player.isOnline()) {
             player.sendBlockChange(last, last.getBlock().getBlockData());
             if (DrugStatusTracker.isSource(player, drugId, PotionEffectType.NAUSEA)) {
-                player.removePotionEffect(PotionEffectType.NAUSEA);
+                PotionEffect current = player.getPotionEffect(PotionEffectType.NAUSEA);
+                if (endTick != null && matchesPortalNausea(current, endTick - Bukkit.getCurrentTick())) {
+                    player.removePotionEffect(PotionEffectType.NAUSEA);
+                }
             }
         }
+    }
+
+    // The same drug can also apply a stronger or longer overdose effect. Allow one tick
+    // for the difference between the scheduler and the player's potion effect tick.
+    static boolean matchesPortalNausea(PotionEffect current, int remainingTicks) {
+        return current != null && current.getAmplifier() == 0 && current.getDuration() >= 0
+                && Math.abs((long) current.getDuration() - Math.max(0, remainingTicks)) <= 1;
     }
 
     @EventHandler

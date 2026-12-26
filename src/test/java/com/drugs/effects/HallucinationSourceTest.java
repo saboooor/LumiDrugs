@@ -8,6 +8,7 @@ import org.bukkit.Server;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.persistence.PersistentDataContainer;
+import org.bukkit.potion.PotionEffect;
 import org.bukkit.scheduler.BukkitScheduler;
 import org.bukkit.scheduler.BukkitTask;
 import org.junit.jupiter.api.BeforeEach;
@@ -74,6 +75,21 @@ class HallucinationSourceTest {
         when(quit.getPlayer()).thenReturn(player);
         portal.onPlayerQuit(quit);
         verify(player, never()).removePotionEffect(any());
+    }
+
+    @Test void sameDrugCanReplaceThePortalsNauseaWithAnIndependentEffect() {
+        var nausea = mock(PotionEffect.class);
+        when(nausea.getDuration()).thenReturn(40);
+        assertTrue(LsdEffectManager.matchesPortalNausea(nausea, 40));
+        assertTrue(LsdEffectManager.matchesPortalNausea(nausea, 39));
+        when(nausea.getAmplifier()).thenReturn(10);
+        assertFalse(LsdEffectManager.matchesPortalNausea(nausea, 40));
+        when(nausea.getAmplifier()).thenReturn(0);
+        when(nausea.getDuration()).thenReturn(2400);
+        assertFalse(LsdEffectManager.matchesPortalNausea(nausea, 40));
+        when(nausea.getDuration()).thenReturn(-1);
+        assertFalse(LsdEffectManager.matchesPortalNausea(nausea, 0));
+        assertFalse(LsdEffectManager.matchesPortalNausea(null, 0));
     }
 
     private HallucinationSettings.Effect effect(HallucinationSettings.Type type, int delay, int duration, Material block) {
