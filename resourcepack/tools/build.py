@@ -3,6 +3,7 @@
 from collections import defaultdict
 import colorsys
 import hashlib
+from io import BytesIO
 import json
 import shutil
 from pathlib import Path
@@ -91,6 +92,27 @@ TINTED_FALLBACKS = {
 def write_json(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + '\n')
+
+def write_png(path, image):
+    # zlib and zlib-ng encode identical pixels differently. Keep a matching PNG
+    # so rebuilding the pack on another platform doesn't dirty the checkout.
+    encoded = BytesIO()
+    image.save(encoded, format='PNG')
+    try:
+        if path.read_bytes() == encoded.getvalue():
+            return
+        with Image.open(path, formats=['PNG']) as previous:
+            previous.verify()
+        # Compare the encoded result, since saving original artwork drops some metadata.
+        with Image.open(path, formats=['PNG']) as previous, Image.open(encoded) as expected:
+            previous.load()
+            expected.load()
+            if not previous.is_animated and previous == expected:
+                return
+    except (OSError, SyntaxError, ValueError):
+        # Missing or unreadable output is regenerated from the source below.
+        pass
+    path.write_bytes(encoded.getvalue())
 
 def icon(name):
     image = Image.new('RGBA', (16, 16))
@@ -189,12 +211,12 @@ for index, item in enumerate(IDS):
     # Retain custom artwork without replacing any vanilla textures.
     artwork = {'cannabis_plant': 'fern', 'joint': 'joint', 'cart': 'cart', 'bong': 'bong', 'processed_resin': 'processed_resin'}.get(item)
     if item in VARIANTS:
-        flavor_icon(*VARIANTS[item], icon).save(texture)
+        write_png(texture, flavor_icon(*VARIANTS[item], icon))
     elif artwork:
         with Image.open(ROOT / f'tools/artwork/{artwork}.png') as image:
-            image.save(texture)
+            write_png(texture, image)
     else:
-        icon(item).save(texture)
+        write_png(texture, icon(item))
     write_json(base / f'items/{item}.json', {'model': {'type': 'minecraft:model', 'model': f'lumidrugs:item/{item}'}})
     write_json(base / f'models/item/{item}.json', {'parent': 'minecraft:item/generated', 'textures': {'layer0': f'lumidrugs:item/{item}'}})
     by_material[MATERIALS[VARIANTS[item][0] if item in VARIANTS else item]].append((cmd, item))
@@ -241,4 +263,4 @@ for row, product in enumerate(FLAVORS['products']):
         with Image.open(ROOT / f'assets/lumidrugs/textures/item/{item}.png') as image:
             enlarged = image.resize((64, 64), Image.Resampling.NEAREST)
             sheet.paste(enlarged, (130 + column * cell_w, 38 + row * cell_h), enlarged)
-sheet.save(ROOT / 'tools/flavor-preview.png')
+write_png(ROOT / 'tools/flavor-preview.png', sheet)
