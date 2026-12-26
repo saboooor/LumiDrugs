@@ -32,6 +32,8 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -297,27 +299,16 @@ public class DrugsCommand implements CommandExecutor {
             }
 
             if (drugId.equalsIgnoreCase("all")) {
-                int total = 0;
+                List<ItemStack> items = new ArrayList<>();
                 for (String id : DrugRegistry.getRegisteredDrugNames()) {
-                    ItemStack drugItem = DrugRegistry.getDrugItem(id, amount);
-                    if (drugItem != null) {
-                        target.getInventory().addItem(drugItem);
-                        total++;
-                    }
+                    items.add(DrugRegistry.getDrugItem(id, amount));
                 }
                 for (String id : CureRegistry.getRegisteredCureNames()) {
-                    ItemStack cureItem = CureRegistry.getCureItem(id, amount);
-                    if (cureItem != null) {
-                        target.getInventory().addItem(cureItem);
-                        total++;
-                    }
+                    items.add(CureRegistry.getCureItem(id, amount));
                 }
-                target.getInventory().addItem(BongItemFactory.createBongItem(amount));
-                total++;
-                target.getInventory().addItem(FarmItems.createControllerItem().asQuantity(amount));
-                total++;
-                sender.sendMessage(ChatColor.GREEN + "Gave " + total + " item types to " + target.getName());
-                target.sendMessage(ChatColor.GOLD + "You received " + total + " item types from " + sender.getName());
+                items.add(BongItemFactory.createBongItem(amount));
+                items.add(FarmItems.createControllerItem().asQuantity(amount));
+                giveItems(sender, target, drugId, items);
                 return true;
             }
 
@@ -336,9 +327,7 @@ public class DrugsCommand implements CommandExecutor {
                 return true;
             }
 
-            target.getInventory().addItem(item);
-            sender.sendMessage(ChatColor.GREEN + "Gave " + amount + "x " + drugId + " to " + target.getName());
-            target.sendMessage(ChatColor.GOLD + "You received " + amount + "x " + drugId + " from " + sender.getName());
+            giveItems(sender, target, drugId, List.of(item));
             return true;
         }
 
@@ -484,5 +473,30 @@ public class DrugsCommand implements CommandExecutor {
 
         sender.sendMessage(ChatColor.RED + "Unknown subcommand. Try /drugs help");
         return true;
+    }
+
+    private void giveItems(CommandSender sender, Player target, String id, List<ItemStack> items) {
+        int types = 0;
+        long delivered = 0;
+        long remaining = 0;
+        for (ItemStack item : items) {
+            if (item == null) continue; // Disabled cures have no item.
+            int amount = item.getAmount(); // Some inventories mutate the input stack.
+            int leftover = target.getInventory().addItem(item).values().stream().mapToInt(ItemStack::getAmount).sum();
+            if (leftover < amount) types++;
+            delivered += amount - leftover;
+            remaining += leftover;
+        }
+        if (delivered == 0) {
+            sender.sendMessage(ChatColor.RED + target.getName() + " has no space for these items.");
+            return;
+        }
+
+        String description = id.equalsIgnoreCase("all")
+                ? types + (types == 1 ? " item type" : " item types")
+                : delivered + "x " + id;
+        String warning = remaining == 0 ? "" : ChatColor.YELLOW + " (" + remaining + " did not fit)";
+        sender.sendMessage(ChatColor.GREEN + "Gave " + description + " to " + target.getName() + warning);
+        target.sendMessage(ChatColor.GOLD + "You received " + description + " from " + sender.getName() + warning);
     }
 }
