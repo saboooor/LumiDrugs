@@ -157,6 +157,8 @@ public class ToleranceTracker {
 
             if (now - lastUsed >= decayMillis) {
                 int newLevel = level - 1;
+                // Drop the old snapshot before any achievement callback can read it or throw.
+                if (!changed) PerformanceOptimizer.invalidateToleranceCache(uuid);
                 playerTolerance.put(drugId, newLevel);
                 updateLastUse(player, drugId); // restart timer
                 changed = true;
@@ -203,7 +205,10 @@ public class ToleranceTracker {
 
     public static void resetAllTolerance(Player player) {
         UUID uuid = player.getUniqueId();
-        toleranceLevels.remove(uuid);
+        var removed = toleranceLevels.remove(uuid);
+        if (removed != null) {
+            for (String drugId : removed.keySet()) cleanSlateProgress.remove(uuid + ":" + drugId);
+        }
         lastUseTimestamps.remove(uuid);
         overdoseAttempts.remove(uuid);
         PerformanceOptimizer.invalidateToleranceCache(uuid);
