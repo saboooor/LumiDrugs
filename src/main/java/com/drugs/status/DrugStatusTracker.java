@@ -40,6 +40,10 @@ public final class DrugStatusTracker implements Listener {
         return new NamespacedKey("lumidrugs", PREFIX + type.getKey().getNamespace() + "/" + type.getKey().getKey());
     }
 
+    public static boolean isSource(Player player, String drugId, PotionEffectType type) {
+        return drugId != null && drugId.equals(player.getPersistentDataContainer().get(key(type), PersistentDataType.STRING));
+    }
+
     public static void applyEffect(Player player, String drugId, PotionEffect effect) {
         if (drugId.startsWith(WITHDRAWAL_PREFIX)) {
             PotionEffect current = player.getPotionEffect(effect.getType());
@@ -84,12 +88,12 @@ public final class DrugStatusTracker implements Listener {
         if (plugin != null) {
             LsdEffectManager lsd = plugin.getLsdEffectManager();
             if (lsd != null && lsd.hasEffect(player)) {
-                merge(status, "lsd", new Status(lsd.getRemainingTicks(player), lsd.getDelayTicks(player),
+                merge(status, lsd.getDrugId(player), new Status(lsd.getRemainingTicks(player), lsd.getDelayTicks(player),
                         List.of(lsd.isPending(player) ? "hallucinations pending" : "hallucinations")));
             }
             SalviaEffectManager salvia = plugin.getSalviaEffectManager();
             if (salvia != null && salvia.hasEffect(player)) {
-                merge(status, "salvia", new Status(salvia.getRemainingTicks(player), salvia.getDelayTicks(player),
+                merge(status, salvia.getDrugId(player), new Status(salvia.getRemainingTicks(player), salvia.getDelayTicks(player),
                         List.of(salvia.isPending(player) ? "block disguise pending" : "block disguise")));
             }
             var sensory = plugin.getSensoryEffectManager();

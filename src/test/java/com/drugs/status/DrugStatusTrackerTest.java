@@ -110,6 +110,7 @@ class DrugStatusTrackerTest {
         SalviaEffectManager salvia = mock(SalviaEffectManager.class);
         when(plugin.getSalviaEffectManager()).thenReturn(salvia);
         when(salvia.hasEffect(player)).thenReturn(true);
+        when(salvia.getDrugId(player)).thenReturn("salvia");
         when(salvia.isPending(player)).thenReturn(true);
         when(salvia.getDelayTicks(player)).thenReturn(60);
         when(salvia.getRemainingTicks(player)).thenReturn(900);
