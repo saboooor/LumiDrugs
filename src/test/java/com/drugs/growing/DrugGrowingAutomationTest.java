@@ -52,18 +52,15 @@ class DrugGrowingAutomationTest {
         when(inspect.getHand()).thenReturn(org.bukkit.inventory.EquipmentSlot.HAND);
         when(inspect.getAction()).thenReturn(org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK);
         when(player.getInventory().getItemInMainHand().isEmpty()).thenReturn(true);
-        var plantType = Class.forName("com.drugs.growing.DrugGrowing$Plant");
-        var constructor = plantType.getDeclaredConstructor(String.class, int.class);
-        constructor.setAccessible(true);
         try (var items = mockConstruction(ItemStack.class, (item, context) -> {
             when(item.getItemMeta()).thenReturn(mock(ItemMeta.class));
             when(item.asQuantity(anyInt())).thenReturn(item);
         }); var metadata = mockStatic(DrugItemMetadata.class)) {
             for (String crop : new String[]{"poppy", "mushroom", "ephedra", "coca", "sassafras", "ergot", "salvia", "tobacco"}) {
                 crops.put(crop, new DrugGrowing.Crop(crop, crop, Material.POPPY, Material.POPPY, 10));
-                plants.put(id + ":0:0:0", constructor.newInstance(crop, 9));
+                growing.trackPlant(block, crop, 9);
                 assertTrue(growing.harvestMature(block).isEmpty());
-                plants.put(id + ":0:0:0", constructor.newInstance(crop, 10));
+                growing.trackPlant(block, crop, 10);
                 growing.preventVanillaFarmerHarvest(farmerChange);
                 when(block.getType()).thenReturn(Material.STONE);
                 assertFalse(growing.isMature(block)); // An unrelated block is never harvested.
@@ -93,6 +90,7 @@ class DrugGrowingAutomationTest {
                 assertEquals(1, plants.size());
                 plants.clear();
                 when(block.getType()).thenReturn(Material.WHEAT);
+                when(block.isEmpty()).thenReturn(false);
             }
         } finally {
             appearances.clear();
