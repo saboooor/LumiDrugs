@@ -84,7 +84,7 @@ public class SensoryEffectManager implements Listener {
     private static final NamespacedKey HALLUCINATION_KEY = new NamespacedKey("lumidrugs", "phantom_hallucination");
 
     private final DrugsV2 plugin;
-    private final Map<UUID, List<BukkitTask>> drugTasks = new HashMap<>();
+    private final Map<UUID, Set<BukkitTask>> drugTasks = new HashMap<>();
     private final Map<UUID, List<BukkitTask>> schizoTasks = new HashMap<>();
     private final Map<UUID, Integer> schizoEndTicks = new HashMap<>();
     private final Map<UUID, BukkitTask> edibleDelayTasks = new HashMap<>();
@@ -135,13 +135,13 @@ public class SensoryEffectManager implements Listener {
             case "nicotine", "chewing_tobacco" -> {
                 player.playSound(player.getLocation(), Sound.BLOCK_BREWING_STAND_BREW, 0.5f, 1.6f);
                 if (id.equals("chewing_tobacco")) {
-                    scheduleDrugTask(player.getUniqueId(), plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                    runLater(player.getUniqueId(), () -> {
                         if (player.isOnline()) {
                             player.playSound(player.getLocation(), Sound.ENTITY_LLAMA_SPIT, 0.7f, 0.8f);
                             Location mouth = player.getEyeLocation().add(player.getEyeLocation().getDirection().multiply(0.5));
                             player.getWorld().spawnParticle(Particle.DRIPPING_WATER, mouth, 8, 0.1, 0.1, 0.1, 0.02);
                         }
-                    }, 40L));
+                    }, 40L);
                 }
             }
             default -> {}
@@ -177,8 +177,7 @@ public class SensoryEffectManager implements Listener {
             };
             if (effect.delayTicks() == 0 || effect.type() == HallucinationSettings.Type.PORTAL
                     || effect.type() == HallucinationSettings.Type.BLOCK_DISGUISE) start.run();
-            else scheduleDrugTask(player.getUniqueId(), plugin.getServer().getScheduler()
-                    .runTaskLater(plugin, start, effect.delayTicks()));
+            else runLater(player.getUniqueId(), start, effect.delayTicks());
         }
     }
 
@@ -230,7 +229,7 @@ public class SensoryEffectManager implements Listener {
         }
 
         // Directional exhale plume 1.25s after inhale
-        scheduleDrugTask(player.getUniqueId(), plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+        runLater(player.getUniqueId(), () -> {
             if (!player.isOnline() || player.isDead()) return;
             Location eye = player.getEyeLocation();
             Vector dir = eye.getDirection().normalize();
@@ -245,20 +244,20 @@ public class SensoryEffectManager implements Listener {
             if (!vapor && ThreadLocalRandom.current().nextDouble() < 0.25) {
                 triggerCoughingFit(player);
             }
-        }, 25L));
+        }, 25L);
     }
 
     private void triggerCoughingFit(Player player) {
         UUID uuid = player.getUniqueId();
         player.spigot().sendMessage(ChatMessageType.ACTION_BAR, TextComponent.fromLegacyText("§7§o*cough* *cough*"));
         for (int i = 0; i < 2; i++) {
-            scheduleDrugTask(uuid, plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            runLater(uuid, () -> {
                 if (!player.isOnline() || player.isDead()) return;
                 player.playSound(player.getLocation(), Sound.ENTITY_PANDA_SNEEZE, 0.8f, 0.6f);
                 Location mouth = player.getEyeLocation().add(player.getEyeLocation().getDirection().multiply(0.4));
                 player.getWorld().spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, mouth, 6, 0.12, 0.12, 0.12, 0.02);
                 nudgePlayer(player, 0.08);
-            }, 10L + i * 12L));
+            }, 10L + i * 12L);
         }
     }
 
@@ -286,20 +285,16 @@ public class SensoryEffectManager implements Listener {
                     BlockData fake = effect.blocks().get(rng.nextInt(effect.blocks().size())).createBlockData();
                     player.sendBlockChange(loc, fake);
                     morphedBlocks.computeIfAbsent(uuid, k -> new HashSet<>()).add(loc);
-                    scheduleDrugTask(uuid, plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                    runLater(uuid, () -> {
                         if (player.isOnline()) {
                             player.sendBlockChange(loc, loc.getBlock().getBlockData());
                         }
-                    }, 60L));
+                    }, 60L);
                 }
             }
             player.spawnParticle(Particle.END_ROD, player.getEyeLocation(), 6, 2.5, 1.5, 2.5, 0.02);
         }, 20L, effect.intervalTicks());
-        scheduleDrugTask(uuid, task);
-        scheduleDrugTask(uuid, plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            task.cancel();
-            resetVisuals(player);
-        }, durationTicks + 5L));
+        trackTimedTask(uuid, task, durationTicks, () -> resetVisuals(player));
     }
 
     private void startHeartRacing(Player player, int durationTicks, float pitch) {
@@ -314,11 +309,7 @@ public class SensoryEffectManager implements Listener {
             elapsed[0] += 15;
             player.playSound(player.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 0.85f, pitch);
         }, 5L, 15L);
-        scheduleDrugTask(uuid, task);
-        scheduleDrugTask(uuid, plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-            task.cancel();
-            applyRedVignette(player, false);
-        }, durationTicks + 5L));
+        trackTimedTask(uuid, task, durationTicks, () -> applyRedVignette(player, false));
     }
 
     private void handleCaffeineUse(Player player, String id, int durationTicks) {
@@ -383,7 +374,7 @@ public class SensoryEffectManager implements Listener {
         // Rapid fibrillating heartbeats + chest pain damage ticks followed by flatline
         for (int i = 1; i <= 4; i++) {
             final int beat = i;
-            scheduleDrugTask(uuid, plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            runLater(uuid, () -> {
                 if (!player.isOnline() || player.isDead()) return;
                 player.playSound(player.getLocation(), Sound.ENTITY_WARDEN_HEARTBEAT, 1.0f, 2.0f);
                 player.spawnParticle(Particle.DAMAGE_INDICATOR, player.getEyeLocation(), 5, 0.3, 0.3, 0.3, 0.1);
@@ -396,7 +387,7 @@ public class SensoryEffectManager implements Listener {
                             + (drugId.equalsIgnoreCase("energy_drink") ? "Energy Drink" : "Caffeine") + "!");
                     player.setHealth(0.0);
                 }
-            }, i * 10L));
+            }, i * 10L);
         }
     }
 
@@ -414,8 +405,7 @@ public class SensoryEffectManager implements Listener {
                 spawnPhantomMobHallucination(player, effect, effect.mobLifetimeTicks());
             }
         }, 40L, effect.intervalTicks());
-        scheduleDrugTask(uuid, task);
-        scheduleDrugTask(uuid, plugin.getServer().getScheduler().runTaskLater(plugin, task::cancel, durationTicks + 5L));
+        trackTimedTask(uuid, task, durationTicks, null);
     }
 
     private void startOpioidNodding(Player player, int durationTicks) {
@@ -430,12 +420,11 @@ public class SensoryEffectManager implements Listener {
             Location drooped = player.getLocation().clone();
             drooped.setPitch(Math.min(90f, drooped.getPitch() + 28f));
             player.teleport(drooped);
-            scheduleDrugTask(uuid, plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            runLater(uuid, () -> {
                 if (player.isOnline()) player.setSneaking(false);
-            }, 25L));
+            }, 25L);
         }, 40L, 50L);
-        scheduleDrugTask(uuid, task);
-        scheduleDrugTask(uuid, plugin.getServer().getScheduler().runTaskLater(plugin, task::cancel, durationTicks + 5L));
+        trackTimedTask(uuid, task, durationTicks, null);
     }
 
     private void startInhalantStumble(Player player, int durationTicks) {
@@ -448,8 +437,7 @@ public class SensoryEffectManager implements Listener {
             nudgePlayer(player, 0.22);
             player.spawnParticle(Particle.BUBBLE_POP, player.getEyeLocation(), 8, 0.4, 0.4, 0.4, 0.02);
         }, 10L, 20L);
-        scheduleDrugTask(uuid, task);
-        scheduleDrugTask(uuid, plugin.getServer().getScheduler().runTaskLater(plugin, task::cancel, durationTicks + 5L));
+        trackTimedTask(uuid, task, durationTicks, null);
     }
 
     private void startMollyEuphoria(Player player, int durationTicks) {
@@ -463,8 +451,7 @@ public class SensoryEffectManager implements Listener {
             player.spawnParticle(Particle.NOTE, loc, 4, 0.8, 0.6, 0.8, 0.5);
             player.playSound(loc, Sound.BLOCK_AMETHYST_CLUSTER_STEP, 0.5f, 1.5f);
         }, 15L, 30L);
-        scheduleDrugTask(uuid, task);
-        scheduleDrugTask(uuid, plugin.getServer().getScheduler().runTaskLater(plugin, task::cancel, durationTicks + 5L));
+        trackTimedTask(uuid, task, durationTicks, null);
     }
 
     /**
@@ -619,7 +606,7 @@ public class SensoryEffectManager implements Listener {
         // Play rapid footsteps approaching from behind
         for (int step = 0; step < 3; step++) {
             Location stepLoc = shadowLoc.clone().add(eye.getDirection().normalize().multiply(step * 0.5));
-            plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+            runLater(player.getUniqueId(), () -> {
                 if (player.isOnline()) {
                     player.playSound(stepLoc, Sound.BLOCK_STONE_STEP, 0.9f, 0.8f);
                 }
@@ -708,19 +695,19 @@ public class SensoryEffectManager implements Listener {
         stalkTask[0] = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             ticks[0] += 4;
             if (!player.isOnline() || player.isDead() || !spawned.isValid() || ticks[0] >= lifetimeTicks) {
-                if (stalkTask[0] != null) stalkTask[0].cancel();
+                cancelTask(uuid, stalkTask[0]);
                 vanishHallucination(player, spawned, false);
                 return;
             }
             if (!player.getWorld().equals(spawned.getWorld())) {
-                if (stalkTask[0] != null) stalkTask[0].cancel();
+                cancelTask(uuid, stalkTask[0]);
                 vanishHallucination(player, spawned, false);
                 return;
             }
             Location mobLoc = spawned.getLocation();
             Location targetLoc = player.getLocation();
             if (mobLoc.distanceSquared(targetLoc) <= 2.56) {
-                if (stalkTask[0] != null) stalkTask[0].cancel();
+                cancelTask(uuid, stalkTask[0]);
                 vanishHallucination(player, spawned, true);
                 return;
             }
@@ -734,7 +721,7 @@ public class SensoryEffectManager implements Listener {
             player.spawnParticle(Particle.SMOKE, spawned.getLocation().add(0, 1.0, 0), 2, 0.15, 0.3, 0.15, 0.0);
         }, 4L, 4L);
         if (stalkTask[0] != null && uuid != null) {
-            scheduleDrugTask(uuid, stalkTask[0]);
+            trackTask(uuid, stalkTask[0]);
         }
         return spawned;
     }
@@ -953,12 +940,51 @@ public class SensoryEffectManager implements Listener {
         }
     }
 
-    private void scheduleDrugTask(UUID uuid, BukkitTask task) {
-        drugTasks.computeIfAbsent(uuid, k -> new ArrayList<>()).add(task);
+    private void trackTask(UUID uuid, BukkitTask task) {
+        drugTasks.computeIfAbsent(uuid, k -> new HashSet<>()).add(task);
+    }
+
+    private boolean releaseTask(UUID uuid, BukkitTask task) {
+        Set<BukkitTask> tasks = drugTasks.get(uuid);
+        if (tasks == null || !tasks.remove(task)) return false;
+        if (tasks.isEmpty()) drugTasks.remove(uuid);
+        return true;
+    }
+
+    private void cancelTask(UUID uuid, BukkitTask task) {
+        if (releaseTask(uuid, task)) task.cancel();
+    }
+
+    private void runLater(UUID uuid, Runnable action, long delay) {
+        // Release before the callback can throw, enqueue more work or trigger cleanup.
+        class Pending implements Runnable {
+            BukkitTask handle;
+
+            @Override public void run() {
+                if (releaseTask(uuid, handle)) action.run();
+            }
+        }
+        var pending = new Pending();
+        pending.handle = plugin.getServer().getScheduler().runTaskLater(plugin, pending, delay);
+        trackTask(uuid, pending.handle);
+    }
+
+    private void trackTimedTask(UUID uuid, BukkitTask task, int durationTicks, Runnable onEnd) {
+        trackTask(uuid, task);
+        Runnable finish = () -> {
+            cancelTask(uuid, task);
+            if (onEnd != null) onEnd.run();
+        };
+        try {
+            runLater(uuid, finish, durationTicks + 5L);
+        } catch (RuntimeException failure) {
+            finish.run();
+            throw failure;
+        }
     }
 
     public void cleanupPlayer(UUID uuid) {
-        List<BukkitTask> tasks = drugTasks.remove(uuid);
+        Set<BukkitTask> tasks = drugTasks.remove(uuid);
         if (tasks != null) {
             for (BukkitTask task : tasks) task.cancel();
         }
