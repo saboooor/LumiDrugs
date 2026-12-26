@@ -252,7 +252,7 @@ public class OverdoseEffectManager {
      * @param player The player who overdosed
      * @param drugId The drug that caused the overdose
      * @param attemptCount How many times they've tried to use at max tolerance
-     * @return true if the player should die
+     * @return true if the overdose killed the player
      */
     public static boolean processOverdose(Player player, String drugId, int attemptCount) {
         if (!enabled) {
@@ -315,18 +315,21 @@ public class OverdoseEffectManager {
             return false;
         }
         
-        // Apply all effects
+        // Run configured messages and other effects even when death is listed first.
         boolean shouldDie = false;
         for (OverdoseEffect effect : effectsToApply) {
             if (effect.apply(player, drugId)) {
                 shouldDie = true;
             }
         }
-        if (!shouldDie && DrugsV2.getInstance() != null && DrugsV2.getInstance().getSensoryEffectManager() != null) {
-            DrugsV2.getInstance().getSensoryEffectManager().triggerVomit(player);
+        if (shouldDie && !player.isDead()) player.setHealth(0);
+        if (player.isDead()) return true; // Damage effects can also be fatal.
+
+        var plugin = DrugsV2.getInstance();
+        if (plugin != null && plugin.getSensoryEffectManager() != null) {
+            plugin.getSensoryEffectManager().triggerVomit(player);
         }
-        
-        return shouldDie;
+        return false;
     }
     
     public static int getThreshold() {
@@ -374,7 +377,6 @@ public class OverdoseEffectManager {
                 Bukkit.broadcastMessage(formattedMsg);
             }
             
-            player.setHealth(0);
             return true;
         }
     }
