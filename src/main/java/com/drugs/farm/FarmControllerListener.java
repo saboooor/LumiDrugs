@@ -171,7 +171,7 @@ public class FarmControllerListener implements Listener {
         manager.pruneInvalidVillagers(farm);
         switch (action) {
             case "area" -> {
-                player.getInventory().addItem(FarmItems.createAreaWand(farmId));
+                if (!giveFarmItem(player, FarmItems.createAreaWand(farmId))) return;
                 player.sendMessage(ChatColor.AQUA + "Use the arrow wand to select two corners (max 16x16).");
             }
             case "toggle" -> {
@@ -180,12 +180,10 @@ public class FarmControllerListener implements Listener {
                 openControllerDialog(player, farm);
             }
             case "contract" -> {
-                if (!consumeEmerald(player)) {
-                    player.sendMessage(ChatColor.RED + "You need 1 emerald for a work contract.");
+                if (!purchaseContract(player, farmId)) {
                     openControllerDialog(player, farm);
                     return;
                 }
-                player.getInventory().addItem(FarmItems.createContract(farmId));
                 player.sendMessage(ChatColor.LIGHT_PURPLE + "Work contract created. Hold it and right-click a villager to assign them.");
             }
             case "chest" -> {
@@ -339,19 +337,35 @@ public class FarmControllerListener implements Listener {
         return location.getBlockX() + "," + location.getBlockY() + "," + location.getBlockZ();
     }
 
-    private boolean consumeEmerald(Player player) {
-        ItemStack[] contents = player.getInventory().getContents();
+    private boolean giveFarmItem(Player player, ItemStack item) {
+        if (player.getInventory().addItem(item).isEmpty()) return true;
+        player.sendMessage(ChatColor.RED + "Make space in your inventory and try again.");
+        return false;
+    }
+
+    private boolean purchaseContract(Player player, String farmId) {
+        var inventory = player.getInventory();
+        ItemStack[] contents = inventory.getContents();
+        int paymentSlot = -1;
         for (int i = 0; i < contents.length; i++) {
             ItemStack stack = contents[i];
-            if (stack != null && stack.getType() == Material.EMERALD && stack.getAmount() > 0) {
-                stack.setAmount(stack.getAmount() - 1);
-                if (stack.getAmount() <= 0) {
-                    player.getInventory().setItem(i, null);
-                }
+            if (stack == null || stack.getType() != Material.EMERALD || stack.getAmount() <= 0) continue;
+            // A single emerald frees its own slot even in a full inventory.
+            if (stack.getAmount() == 1) {
+                inventory.setItem(i, FarmItems.createContract(farmId));
                 return true;
             }
+            if (paymentSlot == -1) paymentSlot = i;
         }
-        return false;
+        if (paymentSlot == -1) {
+            player.sendMessage(ChatColor.RED + "You need 1 emerald for a work contract.");
+            return false;
+        }
+        if (!giveFarmItem(player, FarmItems.createContract(farmId))) return false;
+        ItemStack payment = contents[paymentSlot];
+        payment.setAmount(payment.getAmount() - 1);
+        inventory.setItem(paymentSlot, payment);
+        return true;
     }
 
     private void decrementHeld(Player player) {
