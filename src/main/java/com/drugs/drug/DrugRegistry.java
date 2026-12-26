@@ -29,15 +29,6 @@ public class DrugRegistry {
     public static int setting(String path, int defaultValue) { return itemSettings.getInt(path, defaultValue); }
 
     private static final Map<String, DrugEffectProfile> drugProfiles = new ConcurrentHashMap<>();
-    
-    // Cache for item matching to avoid expensive lookups
-    private static final Map<Integer, DrugEffectProfile> itemMatchCache = new ConcurrentHashMap<>();
-    
-    // Maximum cache size to prevent memory leaks
-    private static final int MAX_CACHE_SIZE = 1000;
-    
-    // Flag to track if we need to clear the cache due to size
-    private static boolean needsCacheCleanup = false;
 
     /**
      * Initializes all drug profiles and registers their recipes.
@@ -52,8 +43,6 @@ public class DrugRegistry {
 
         // Clear existing data
         drugProfiles.clear();
-        itemMatchCache.clear();
-        needsCacheCleanup = false;
 
         for (String key : new ArrayList<>(config.getKeys(false))) loadDrug(plugin, config, recipes, key);
         com.drugs.recipes.ProductionRecipes.register();
@@ -66,8 +55,6 @@ public class DrugRegistry {
         itemSettings = config;
         FileConfiguration recipes = plugin instanceof DrugsV2 dp ? dp.getRecipesConfig() : null;
         drugProfiles.clear();
-        itemMatchCache.clear();
-        needsCacheCleanup = false;
         return config.getKeys(false).stream().map(key -> new PluginStartup.Step("drug recipe: " + key,
                 () -> loadDrug(plugin, config, recipes, key))).toList();
     }
@@ -90,7 +77,7 @@ public class DrugRegistry {
             List<PotionEffect> effects = EffectUtils.parsePotionEffects(section.getConfigurationSection("effects"));
 
             DrugEffectProfile profile = new DrugEffectProfile(name, effects, material, displayName, lore);
-            drugProfiles.put(key.toLowerCase(), profile);
+            drugProfiles.put(key.toLowerCase(Locale.ROOT), profile);
             Bukkit.getLogger().info("[LumiDrugs] Registered drug: " + key);
 
             // Register crafting recipe if it exists
@@ -114,11 +101,11 @@ public class DrugRegistry {
      * Retrieves a profile by internal drug ID.
      */
     public static DrugEffectProfile getProfileById(String id) {
-        return drugProfiles.get(id.toLowerCase());
+        return id == null ? null : drugProfiles.get(id.toLowerCase(Locale.ROOT));
     }
 
     public static boolean isDrugRegistered(String id) {
-        return drugProfiles.containsKey(id.toLowerCase());
+        return getProfileById(id) != null;
     }
 
     /**
@@ -136,77 +123,12 @@ public class DrugRegistry {
         return profile.createItem(amount, strainId);
     }
 
-    /**
-     * Tries to match a held item to a known drug.
-     * Uses caching for performance.
-     */
+    /** Match the persistent ID and material independently of display name and strain. */
     public static DrugEffectProfile getProfileFromItem(ItemStack item) {
-        if (item == null) return null;
-        
-        // Generate a cache key based on item properties
-        int cacheKey = generateItemCacheKey(item);
-        
-        // Skip cache for invalid keys (0 indicates invalid/null item)
-        if (cacheKey == 0) return null;
-        
-        // Check cache first
-        DrugEffectProfile cachedProfile = itemMatchCache.get(cacheKey);
-        if (cachedProfile != null || itemMatchCache.containsKey(cacheKey)) {
-            return cachedProfile == DrugEffectProfile.NONE ? null : cachedProfile; 
-        }
-        
-        // If cache is too large, schedule cleanup
-        if (itemMatchCache.size() > MAX_CACHE_SIZE && !needsCacheCleanup) {
-            needsCacheCleanup = true;
-            scheduleItemCacheCleanup();
-        }
-        
-        // Perform the actual matching
-        for (DrugEffectProfile profile : drugProfiles.values()) {
-            if (profile.matches(item)) {
-                // Cache the result
-                itemMatchCache.put(cacheKey, profile);
-                return profile;
-            }
-        }
-        
-        // For negative results, we'll use containsKey to indicate we checked
-        // but don't store null values to avoid ConcurrentHashMap limitations
-        itemMatchCache.put(cacheKey, DrugEffectProfile.NONE);
-        return null;
-    }
-    
-    /**
-     * Generates a cache key for an item based on its properties
-     */
-    private static int generateItemCacheKey(ItemStack item) {
-        if (item == null) return 0;
-        
-        int result = 1;
-        result = 31 * result + item.getType().hashCode();
-        
-        if (item.hasItemMeta() && item.getItemMeta().hasDisplayName()) {
-            result = 31 * result + item.getItemMeta().getDisplayName().hashCode();
-        }
-        if (item.hasItemMeta()) {
-            String drugId = DrugItemMetadata.getDrugId(item.getItemMeta());
-            String strainId = DrugItemMetadata.getStrainId(item.getItemMeta());
-            if (drugId != null) result = 31 * result + drugId.hashCode();
-            if (strainId != null) result = 31 * result + strainId.hashCode();
-        }
-        
-        return result;
-    }
-    
-    /**
-     * Schedules a cleanup of the item match cache
-     */
-    private static void scheduleItemCacheCleanup() {
-        Bukkit.getScheduler().runTaskLaterAsynchronously(DrugsV2.getInstance(), () -> {
-            Bukkit.getLogger().info("[LumiDrugs] Cleaning item match cache (" + itemMatchCache.size() + " entries)");
-            itemMatchCache.clear();
-            needsCacheCleanup = false;
-        }, 100L); // 5 seconds later
+        if (item == null || !item.hasItemMeta()) return null;
+        String id = DrugItemMetadata.getDrugId(item.getItemMeta());
+        DrugEffectProfile profile = getProfileById(id);
+        return profile != null && profile.getMaterial() == item.getType() ? profile : null;
     }
 
     /**
