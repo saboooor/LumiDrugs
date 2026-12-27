@@ -8,10 +8,13 @@ import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.scheduler.BukkitRunnable;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 /**
  * Handles performance optimizations for the plugin
@@ -25,8 +28,9 @@ public class PerformanceOptimizer {
     // Cache expiry time in milliseconds (5 minutes)
     private static final long CACHE_EXPIRY_TIME = 5 * 60 * 1000;
     
-    // Batch size for processing players
-    private static final int BATCH_SIZE = 10;
+    private static final int DECAY_INTERVAL = 100;
+    private static final int BATCH_INTERVAL = 2;
+    private static final int MIN_BATCH_SIZE = 10;
     
     /**
      * Initializes the performance optimizer
@@ -62,39 +66,35 @@ public class PerformanceOptimizer {
         }.runTaskTimerAsynchronously(DrugsV2.getInstance(), 20 * 60, 20 * 60); // Run every minute
     }
     
-    /**
-     * Starts a task to process players in batches
-     */
     private static void startBatchedProcessingTask() {
-        new BukkitRunnable() {
-            @Override
-            public void run() {
-                // Process tolerance decay in batches
-                processBatchedToleranceDecay();
-            }
-        }.runTaskTimer(DrugsV2.getInstance(), 20 * 5, 20 * 5); // Run every 5 seconds
+        Bukkit.getScheduler().runTaskTimer(DrugsV2.getInstance(), PerformanceOptimizer::processBatchedToleranceDecay,
+                DECAY_INTERVAL, DECAY_INTERVAL);
     }
-    
-    /**
-     * Process tolerance decay in batches to avoid lag spikes
-     */
+
     private static void processBatchedToleranceDecay() {
-        // Get all online players
-        Player[] players = Bukkit.getOnlinePlayers().toArray(new Player[0]);
-        
-        // Process in batches
-        for (int i = 0; i < players.length; i += BATCH_SIZE) {
-            final int startIndex = i;
-            
-            // Process this batch after a delay based on batch number
-            new BukkitRunnable() {
-                @Override
-                public void run() {
-                    for (int j = startIndex; j < startIndex + BATCH_SIZE && j < players.length; j++) {
-                        ToleranceTracker.processDecay(players[j]);
-                    }
-                }
-            }.runTaskLater(DrugsV2.getInstance(), (i / BATCH_SIZE) * 2); // 2 tick delay between batches
+        var online = Bukkit.getOnlinePlayers();
+        if (online.isEmpty()) return;
+        // Even on large servers, finish this snapshot before the next five-second pass.
+        int batchSize = Math.max(MIN_BATCH_SIZE, Math.ceilDiv(online.size(), DECAY_INTERVAL / BATCH_INTERVAL));
+        var remaining = new ArrayList<>(online).iterator();
+        decayBatch(remaining, batchSize);
+        if (!remaining.hasNext()) return;
+        Bukkit.getScheduler().runTaskTimer(DrugsV2.getInstance(), task -> {
+            decayBatch(remaining, batchSize);
+            if (!remaining.hasNext()) task.cancel();
+        }, BATCH_INTERVAL, BATCH_INTERVAL);
+    }
+
+    private static void decayBatch(Iterator<? extends Player> remaining, int batchSize) {
+        for (int i = 0; i < batchSize && remaining.hasNext(); i++) {
+            Player player = remaining.next();
+            if (!player.isOnline()) continue;
+            try {
+                ToleranceTracker.processDecay(player);
+            } catch (RuntimeException failure) {
+                Bukkit.getLogger().log(Level.WARNING, "[LumiDrugs] Cannot process tolerance decay for "
+                        + player.getUniqueId(), failure);
+            }
         }
     }
     

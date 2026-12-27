@@ -142,8 +142,9 @@ public class ToleranceTracker {
         Map<String, Long> playerTimestamps = lastUseTimestamps.getOrDefault(uuid, Collections.emptyMap());
         boolean changed = false;
 
-        for (String drugId : new HashSet<>(playerTolerance.keySet())) {
-            int level = playerTolerance.get(drugId);
+        for (var entry : playerTolerance.entrySet()) {
+            String drugId = entry.getKey();
+            int level = entry.getValue();
             if (level <= 0) continue;
 
             long lastUsed = playerTimestamps.getOrDefault(drugId, 0L);
@@ -152,15 +153,14 @@ public class ToleranceTracker {
 
             if (now - lastUsed >= decayMillis) {
                 int newLevel = level - 1;
+                // Drop the old snapshot before any achievement callback can read it or throw.
+                if (!changed) PerformanceOptimizer.invalidateToleranceCache(uuid);
                 playerTolerance.put(drugId, newLevel);
                 updateLastUse(player, drugId); // restart timer
                 changed = true;
 
                 // Grant Clean Slate if it decays from max to 0
-                String key = uuid + ":" + drugId.toLowerCase();
-                if (newLevel == 0 && cleanSlateProgress.contains(key)) {
-                    cleanSlateProgress.remove(key);
-                    
+                if (newLevel == 0 && cleanSlateProgress.remove(uuid + ":" + drugId)) {
                     Map<String, Object> context = AchievementManager.createContext();
                     context.put("drug_id", drugId);
                     AchievementManager.processTrigger(player, "decay_full", context);
@@ -184,7 +184,10 @@ public class ToleranceTracker {
 
     public static void resetAllTolerance(Player player) {
         UUID uuid = player.getUniqueId();
-        toleranceLevels.remove(uuid);
+        var removed = toleranceLevels.remove(uuid);
+        if (removed != null) {
+            for (String drugId : removed.keySet()) cleanSlateProgress.remove(uuid + ":" + drugId);
+        }
         lastUseTimestamps.remove(uuid);
         OverdoseAttempts.reset(uuid);
         PerformanceOptimizer.invalidateToleranceCache(uuid);
