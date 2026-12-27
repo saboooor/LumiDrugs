@@ -9,11 +9,14 @@ import java.util.*;
 public final class ProductionPlan {
     public record Step(String label, String type, String recipe, String crop) {
         public boolean matches(ItemStack item) {
-            if (item == null || item.getAmount() < 1 || !item.hasItemMeta()) return false;
-            return type.equals(DrugItemMetadata.getItemType(item.getItemMeta()));
+            return type.equals(itemType(item));
         }
     }
     private ProductionPlan() {}
+    private static String itemType(ItemStack item) {
+        if (item == null || item.getAmount() < 1 || !item.hasItemMeta()) return null;
+        return DrugItemMetadata.getItemType(item.getItemMeta());
+    }
     public static List<Step> forProduct(String product) {
         String crop = switch (product) {
             case "vape", "vape_liquid" -> "tobacco";
@@ -45,9 +48,20 @@ public final class ProductionPlan {
                 .collect(java.util.stream.Collectors.joining(" "));
     }
     public static int advance(List<Step> steps, int completed, ItemStack[] inventory) {
+        if (completed >= steps.size()) return completed;
         int next = completed;
-        for (int i = completed; i < steps.size(); i++)
-            for (ItemStack item : inventory) if (steps.get(i).matches(item)) { next = i + 1; break; }
+        for (ItemStack item : inventory) {
+            String type = itemType(item);
+            if (type == null) continue;
+            // A later acquisition satisfies every earlier step, regardless of slot order.
+            for (int i = steps.size() - 1; i >= next; i--) {
+                if (type.equals(steps.get(i).type())) {
+                    next = i + 1;
+                    if (next == steps.size()) return next;
+                    break;
+                }
+            }
+        }
         return next;
     }
 }
