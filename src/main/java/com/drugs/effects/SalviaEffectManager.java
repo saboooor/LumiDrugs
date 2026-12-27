@@ -24,6 +24,7 @@ import java.util.logging.Level;
 public class SalviaEffectManager implements Listener {
 
     private final DrugsV2 plugin;
+    private final Map<UUID, String> sources = new HashMap<>();
     private final Map<UUID, BlockDisplay> activeDisplays = new HashMap<>();
     private final Map<UUID, BukkitTask> movementTasks = new HashMap<>();
     private final Map<UUID, BukkitTask> endTasks = new HashMap<>();
@@ -37,6 +38,10 @@ public class SalviaEffectManager implements Listener {
     }
 
     public void startEffect(Player player, int delayTicksConfigured, int durationTicksConfigured, Material block) {
+        startEffect(player, "salvia", delayTicksConfigured, durationTicksConfigured, block);
+    }
+
+    public void startEffect(Player player, String drugId, int delayTicksConfigured, int durationTicksConfigured, Material block) {
         UUID uuid = player.getUniqueId();
         cleanupPlayer(uuid);
 
@@ -62,6 +67,7 @@ public class SalviaEffectManager implements Listener {
             }
         }, delayTicks);
 
+        sources.put(uuid, drugId);
         activationDelayTasks.put(uuid, activationTask);
     }
 
@@ -107,6 +113,10 @@ public class SalviaEffectManager implements Listener {
         return activationDelayTasks.containsKey(uuid) || activeDisplays.containsKey(uuid);
     }
 
+    public String getDrugId(Player player) {
+        return sources.get(player.getUniqueId());
+    }
+
     public boolean isPending(Player player) {
         return activationDelayTasks.containsKey(player.getUniqueId());
     }
@@ -130,11 +140,13 @@ public class SalviaEffectManager implements Listener {
             task.cancel();
         }
         activationDelayTasks.clear();
+        sources.clear();
         activationTicks.clear();
         completionTicks.clear();
     }
 
     private void cleanupPlayer(UUID uuid) {
+        sources.remove(uuid);
         DrugChatEffects.clearSalvia(uuid);
         activationTicks.remove(uuid);
         completionTicks.remove(uuid);

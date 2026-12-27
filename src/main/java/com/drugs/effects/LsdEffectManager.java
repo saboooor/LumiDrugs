@@ -27,6 +27,7 @@ public class LsdEffectManager implements Listener {
 
 
     private final DrugsV2 plugin;
+    private final Map<UUID, String> sources = new HashMap<>();
     private final Map<UUID, BukkitTask> activeTasks = new HashMap<>();
     private final Map<UUID, BukkitTask> endTasks = new HashMap<>();
     private final Map<UUID, BukkitTask> activationDelayTasks = new HashMap<>();
@@ -88,12 +89,17 @@ public class LsdEffectManager implements Listener {
             activationDelayTasks.remove(uuid);
         }, delayTicks);
 
+        sources.put(uuid, drugId);
         activationDelayTasks.put(uuid, activationTask);
     }
 
     public boolean hasEffect(Player player) {
         UUID uuid = player.getUniqueId();
         return activationDelayTasks.containsKey(uuid) || activeTasks.containsKey(uuid);
+    }
+
+    public String getDrugId(Player player) {
+        return sources.get(player.getUniqueId());
     }
 
     public boolean isPending(Player player) {
@@ -129,13 +135,15 @@ public class LsdEffectManager implements Listener {
             task.cancel();
         }
         activationDelayTasks.clear();
+        sources.clear();
         activationTicks.clear();
         completionTicks.clear();
     }
 
     private void cleanupPlayer(UUID uuid) {
+        String drugId = sources.remove(uuid);
         activationTicks.remove(uuid);
-        completionTicks.remove(uuid);
+        Integer endTick = completionTicks.remove(uuid);
         BukkitTask activeTask = activeTasks.remove(uuid);
         if (activeTask != null) {
             activeTask.cancel();
@@ -151,14 +159,25 @@ public class LsdEffectManager implements Listener {
             activationDelayTask.cancel();
         }
 
-        Player player = plugin.getServer().getPlayer(uuid);
         Location last = lastKnownLocations.remove(uuid);
+        if (last == null) return; // A pending portal has not changed blocks or applied nausea.
+        Player player = plugin.getServer().getPlayer(uuid);
         if (player != null && player.isOnline()) {
-            if (last != null) {
-                player.sendBlockChange(last, last.getBlock().getBlockData());
+            player.sendBlockChange(last, last.getBlock().getBlockData());
+            if (DrugStatusTracker.isSource(player, drugId, PotionEffectType.NAUSEA)) {
+                PotionEffect current = player.getPotionEffect(PotionEffectType.NAUSEA);
+                if (endTick != null && matchesPortalNausea(current, endTick - Bukkit.getCurrentTick())) {
+                    player.removePotionEffect(PotionEffectType.NAUSEA);
+                }
             }
-            player.removePotionEffect(PotionEffectType.NAUSEA);
         }
+    }
+
+    // The same drug can also apply a stronger or longer overdose effect. Allow one tick
+    // for the difference between the scheduler and the player's potion effect tick.
+    static boolean matchesPortalNausea(PotionEffect current, int remainingTicks) {
+        return current != null && current.getAmplifier() == 0 && current.getDuration() >= 0
+                && Math.abs((long) current.getDuration() - Math.max(0, remainingTicks)) <= 1;
     }
 
     @EventHandler

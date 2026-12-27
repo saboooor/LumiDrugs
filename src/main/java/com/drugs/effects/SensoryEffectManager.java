@@ -171,7 +171,7 @@ public class SensoryEffectManager implements Listener {
                     }
                     case BLOCK_DISGUISE -> {
                         if (plugin.getSalviaEffectManager() != null)
-                            plugin.getSalviaEffectManager().startEffect(player, effect.delayTicks(), duration, effect.blocks().getFirst());
+                            plugin.getSalviaEffectManager().startEffect(player, drugId, effect.delayTicks(), duration, effect.blocks().getFirst());
                     }
                 }
             };
