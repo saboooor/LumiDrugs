@@ -1,57 +1,72 @@
 package com.drugs.tolerance;
 
-import com.drugs.DrugsV2;
-
+import com.drugs.config.DrugFamilyConfigs;
 import org.bukkit.configuration.ConfigurationSection;
-import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 public class ToleranceConfigLoader {
+    private record Settings(int max, int decayMinutes, Map<Integer, Double> scaling) {}
 
-    private static final Map<String, Integer> maxTolerance = new HashMap<>();
-    private static final Map<String, Integer> decayMinutes = new HashMap<>();
-    private static final Map<String, Map<Integer, Double>> scaling = new HashMap<>();
+    private static final Settings FALLBACK = new Settings(5, 3, Map.of());
+    private static volatile Map<String, Settings> profiles = Map.of("default", FALLBACK);
 
     public static void load(File dataFolder) {
-        FileConfiguration config = com.drugs.config.DrugFamilyConfigs.view(dataFolder, "tolerance");
-
-        maxTolerance.clear();
-        decayMinutes.clear();
-        scaling.clear();
+        var config = DrugFamilyConfigs.view(dataFolder, "tolerance");
+        Settings defaults = read(config.getConfigurationSection("default"), FALLBACK);
+        Map<String, Settings> loaded = new HashMap<>();
+        loaded.put("default", defaults);
         for (String drug : config.getKeys(false)) {
-            ConfigurationSection section = config.getConfigurationSection(drug);
-            if (section == null) continue;
-
-            maxTolerance.put(drug.toLowerCase(), section.getInt("max-tolerance", 5));
-            decayMinutes.put(drug.toLowerCase(), section.getInt("decay-delay-minutes", 3));
-
-            Map<Integer, Double> levels = new HashMap<>();
-            ConfigurationSection scale = section.getConfigurationSection("effectiveness-scaling");
-            if (scale != null) {
-                for (String key : scale.getKeys(false)) {
-                    levels.put(Integer.parseInt(key), scale.getDouble(key));
-                }
-            }
-            scaling.put(drug.toLowerCase(), levels);
+            if ("default".equals(drug)) continue;
+            loaded.put(drug.toLowerCase(Locale.ROOT), read(config.getConfigurationSection(drug), defaults));
         }
+        // Placeholder requests may run during a reload. Publish only a complete configuration.
+        profiles = Map.copyOf(loaded);
+    }
+
+    private static Settings read(ConfigurationSection section, Settings defaults) {
+        if (section == null) return defaults;
+        Map<Integer, Double> levels = new HashMap<>(defaults.scaling());
+        ConfigurationSection scale = section.getConfigurationSection("effectiveness-scaling");
+        if (scale == null && section.isSet("effectiveness-scaling")) {
+            throw new IllegalArgumentException("Expected a level map at " + section.getCurrentPath() + ".effectiveness-scaling");
+        }
+        if (scale != null) {
+            for (String key : scale.getKeys(false)) {
+                int level;
+                try {
+                    level = Integer.parseInt(key);
+                } catch (NumberFormatException ex) {
+                    throw new IllegalArgumentException("Invalid tolerance level '" + key + "' in " + scale.getCurrentPath(), ex);
+                }
+                if (level < 0 || !(scale.get(key) instanceof Number value)
+                        || !Double.isFinite(value.doubleValue()) || value.doubleValue() < 0) {
+                    throw new IllegalArgumentException("Invalid tolerance scaling at " + scale.getCurrentPath() + "." + key);
+                }
+                levels.put(level, value.doubleValue());
+            }
+        }
+        return new Settings(section.getInt("max-tolerance", defaults.max()),
+                section.getInt("decay-delay-minutes", defaults.decayMinutes()), Map.copyOf(levels));
+    }
+
+    private static Settings settings(String drugId) {
+        Map<String, Settings> current = profiles;
+        return current.getOrDefault(drugId.toLowerCase(Locale.ROOT), current.get("default"));
     }
 
     public static int getMaxTolerance(String drugId) {
-        return maxTolerance.getOrDefault(drugId.toLowerCase(),
-                maxTolerance.getOrDefault("default", 5));
+        return settings(drugId).max();
     }
 
     public static int getDecayMinutes(String drugId) {
-        return decayMinutes.getOrDefault(drugId.toLowerCase(),
-                decayMinutes.getOrDefault("default", 3));
+        return settings(drugId).decayMinutes();
     }
 
     public static double getEffectivenessMultiplier(String drugId, int toleranceLevel) {
-        Map<Integer, Double> map = scaling.getOrDefault(drugId.toLowerCase(), scaling.get("default"));
-        return map.getOrDefault(toleranceLevel, 1.0);
+        return settings(drugId).scaling().getOrDefault(toleranceLevel, 1.0);
     }
 }

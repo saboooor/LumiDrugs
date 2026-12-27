@@ -384,6 +384,9 @@ public class DrugsCommand implements CommandExecutor {
                 CureRegistry.init(DrugsV2.getInstance());
                 AddictionManager.reload(DrugsV2.getInstance());
                 DrugsV2.getInstance().reloadCartelConfig();
+            } catch (IllegalArgumentException problem) {
+                sender.sendMessage(ChatColor.RED + "LumiDrugs reload failed. " + problem.getMessage());
+                return true;
             } finally { RecipeUpdates.end(); }
 
             sender.sendMessage(ChatColor.GREEN + "LumiDrugs configs reloaded successfully.");
