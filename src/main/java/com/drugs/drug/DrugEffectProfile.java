@@ -29,7 +29,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class DrugEffectProfile {
 
     /**
-     * Sentinel value used to indicate a negative cache result
+     * Legacy sentinel retained for callers that use it to represent a missing profile.
      */
     public static final DrugEffectProfile NONE = new DrugEffectProfile("none", new ArrayList<>(), Material.AIR, "", new ArrayList<>());
 
