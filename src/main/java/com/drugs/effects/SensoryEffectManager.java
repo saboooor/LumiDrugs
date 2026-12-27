@@ -279,18 +279,8 @@ public class SensoryEffectManager implements Listener {
             Location base = player.getLocation();
             ThreadLocalRandom rng = ThreadLocalRandom.current();
             for (int i = 0; i < 4; i++) {
-                Block block = base.clone().add(rng.nextInt(-5, 6), rng.nextInt(-2, 3), rng.nextInt(-5, 6)).getBlock();
-                if (block.getType().isSolid() && block.getType() != Material.BEDROCK && block.getType() != Material.BARRIER) {
-                    Location loc = block.getLocation();
-                    BlockData fake = effect.blocks().get(rng.nextInt(effect.blocks().size())).createBlockData();
-                    player.sendBlockChange(loc, fake);
-                    morphedBlocks.computeIfAbsent(uuid, k -> new HashSet<>()).add(loc);
-                    runLater(uuid, () -> {
-                        if (player.isOnline()) {
-                            player.sendBlockChange(loc, loc.getBlock().getBlockData());
-                        }
-                    }, 60L);
-                }
+                Location sample = base.clone().add(rng.nextInt(-5, 6), rng.nextInt(-2, 3), rng.nextInt(-5, 6));
+                morphBlock(player, sample, effect.blocks(), true, 60L);
             }
             player.spawnParticle(Particle.END_ROD, player.getEyeLocation(), 6, 2.5, 1.5, 2.5, 0.02);
         }, 20L, effect.intervalTicks());
@@ -549,15 +539,8 @@ public class SensoryEffectManager implements Listener {
             // 4. Client-side cursed block flicker
             Location base = online.getLocation();
             for (int i = 0; i < 3; i++) {
-                Block block = base.clone().add(rng.nextInt(-4, 5), rng.nextInt(-1, 3), rng.nextInt(-4, 5)).getBlock();
-                if (block.getType().isSolid() && block.getType() != Material.BEDROCK) {
-                    Location loc = block.getLocation();
-                    online.sendBlockChange(loc, SCHIZO_GLITCH_BLOCKS.get(rng.nextInt(SCHIZO_GLITCH_BLOCKS.size())).createBlockData());
-                    morphedBlocks.computeIfAbsent(uuid, k -> new HashSet<>()).add(loc);
-                    plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
-                        if (online.isOnline()) online.sendBlockChange(loc, loc.getBlock().getBlockData());
-                    }, 30L);
-                }
+                Location sample = base.clone().add(rng.nextInt(-4, 5), rng.nextInt(-1, 3), rng.nextInt(-4, 5));
+                morphBlock(online, sample, SCHIZO_GLITCH_BLOCKS, false, 30L);
             }
         }, 20L, 50L);
 
@@ -926,18 +909,45 @@ public class SensoryEffectManager implements Listener {
         }
     }
 
+    private void morphBlock(Player player, Location sample, List<Material> palette, boolean skipBarriers, long ticks) {
+        if (!sample.getWorld().isChunkLoaded(sample.getBlockX() >> 4, sample.getBlockZ() >> 4)) return;
+        Block block = sample.getBlock();
+        Material type = block.getType();
+        if (!type.isSolid() || type == Material.BEDROCK || (skipBarriers && type == Material.BARRIER)) return;
+        UUID uuid = player.getUniqueId();
+        Location loc = block.getLocation();
+        Set<Location> pending = morphedBlocks.computeIfAbsent(uuid, k -> new HashSet<>());
+        if (!pending.add(loc)) return;
+        try {
+            BlockData fake = palette.get(ThreadLocalRandom.current().nextInt(palette.size())).createBlockData();
+            player.sendBlockChange(loc, fake);
+            runLater(uuid, () -> restoreVisual(player, pending, loc), ticks);
+        } catch (RuntimeException failure) {
+            restoreVisual(player, pending, loc);
+            throw failure;
+        }
+    }
+
+    private void restoreVisual(Player player, Set<Location> pending, Location loc) {
+        UUID uuid = player.getUniqueId();
+        // A callback from a finished effect must not undo a newer change at the same position.
+        if (morphedBlocks.get(uuid) != pending || !pending.remove(loc)) return;
+        if (pending.isEmpty()) morphedBlocks.remove(uuid);
+        if (player.isOnline()) restoreVisibleBlock(player, loc);
+    }
+
+    private static void restoreVisibleBlock(Player player, Location loc) {
+        if (loc.isWorldLoaded() && loc.getWorld().equals(player.getWorld())
+                && loc.getWorld().isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)) {
+            player.sendBlockChange(loc, loc.getBlock().getBlockData());
+        }
+    }
+
     private void resetVisuals(Player player) {
         if (player == null || !player.isOnline()) return;
         player.resetPlayerTime();
         Set<Location> locations = morphedBlocks.remove(player.getUniqueId());
-        if (locations != null) {
-            for (Location loc : locations) {
-                if (loc.getWorld() != null && loc.getWorld().equals(player.getWorld())
-                        && loc.getWorld().isChunkLoaded(loc.getBlockX() >> 4, loc.getBlockZ() >> 4)) {
-                    player.sendBlockChange(loc, loc.getBlock().getBlockData());
-                }
-            }
-        }
+        if (locations != null) locations.forEach(loc -> restoreVisibleBlock(player, loc));
     }
 
     private void trackTask(UUID uuid, BukkitTask task) {
