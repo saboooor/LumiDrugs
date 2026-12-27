@@ -53,6 +53,7 @@ class ProcessingRecipeTest {
             productionConfig.set("type", "production");
             assertDoesNotThrow(() -> DrugRecipeHelper.registerItemRecipe("cbd", productionConfig, result, plugin));
             updates.verifyNoInteractions();
+            DrugRecipeHelper.clear();
         }
     }
 }

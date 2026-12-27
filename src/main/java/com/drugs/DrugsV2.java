@@ -261,6 +261,7 @@ public class DrugsV2 extends JavaPlugin {
         }
         // Discard an unfinished startup batch before publishing shutdown removals.
         RecipeUpdates.reset();
+        savePhase("removing configured recipes", DrugRecipeHelper::clear);
         savePhase("removing production recipes", com.drugs.recipes.ProductionRecipes::clear);
         if (productionJournal != null) savePhase("saving production journal", productionJournal::shutdown);
         if (cartelDroppedSales != null) savePhase("stopping cartel sales", cartelDroppedSales::shutdown);

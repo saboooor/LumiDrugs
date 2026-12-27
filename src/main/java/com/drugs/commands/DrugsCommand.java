@@ -373,6 +373,8 @@ public class DrugsCommand implements CommandExecutor {
                 AchievementSettingsLoader.load(DrugsV2.getInstance().getDataFolder());
                 OverdoseEffectManager.load(DrugsV2.getInstance().getDataFolder());
                 AddictionConfigLoader.load(DrugsV2.getInstance());
+                // Production brewing reads cure outputs during DrugRegistry.init.
+                CureRegistry.init(DrugsV2.getInstance());
                 StrainConfigLoader.load(DrugsV2.getInstance().getDataFolder());
                 DrugsV2.getInstance().reloadMechanics();
                 CannabisPlantRegistry.cleanupInvalidPlants();
@@ -381,7 +383,6 @@ public class DrugsCommand implements CommandExecutor {
                 }
                 DrugRegistry.init(DrugsV2.getInstance());
                 CustomAchievementLoader.load(DrugsV2.getInstance().getDataFolder());
-                CureRegistry.init(DrugsV2.getInstance());
                 AddictionManager.reload(DrugsV2.getInstance());
                 DrugsV2.getInstance().reloadCartelConfig();
             } catch (IllegalArgumentException problem) {

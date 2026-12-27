@@ -11,11 +11,46 @@ import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.inventory.*;
 import org.bukkit.plugin.Plugin;
 
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Loads crafting and block processing recipes from a family file’s recipe section
  */
 public class DrugRecipeHelper {
+    private static final Set<NamespacedKey> registered = new LinkedHashSet<>();
+
+    private static void register(NamespacedKey key, Recipe recipe) {
+        RecipeUpdates.replace(key, recipe);
+        registered.add(key);
+    }
+
+    /** Remove only keys actually registered for the previous family definitions. */
+    public static void removeRecipes(Plugin plugin, Set<String> ids) {
+        if (ids.isEmpty()) return;
+        // Another registry may already have replaced a retired ID in this reload batch.
+        removeMatching(key -> key.getNamespace().equals(plugin.namespace()) && ids.contains(key.getKey())
+                && !RecipeUpdates.hasPendingReplacement(key));
+    }
+
+    public static void clear() {
+        removeMatching(key -> true);
+    }
+
+    private static void removeMatching(Predicate<NamespacedKey> matches) {
+        RecipeUpdates.begin();
+        try {
+            registered.removeIf(key -> {
+                if (!matches.test(key)) return false;
+                RecipeUpdates.remove(key);
+                return true;
+            });
+        } finally {
+            RecipeUpdates.end();
+        }
+    }
 
     /**
      * Registers a crafting or processing recipe from config for a given drug.
@@ -54,7 +89,7 @@ public class DrugRecipeHelper {
 
         String type = section.getString("type", "crafting").toLowerCase(java.util.Locale.ROOT);
         if (type.equals("production")) return;
-        NamespacedKey processingKey = new NamespacedKey(plugin, id.toLowerCase());
+        NamespacedKey key = new NamespacedKey(plugin, id.toLowerCase(Locale.ROOT));
         if (!type.equals("crafting")) {
             String crop = section.getString("input-crop", DrugGrowing.requirement(id));
             if (crop == null || DrugGrowing.crop(crop) == null) return;
@@ -62,20 +97,18 @@ public class DrugRecipeHelper {
             int ticks = Math.max(1, section.getInt("cooking-time", 200));
             float experience = Math.max(0, (float) section.getDouble("experience", 0.1));
             Recipe processing = switch (type) {
-                case "furnace" -> new FurnaceRecipe(processingKey, result, input, experience, ticks);
-                case "smoker" -> new SmokingRecipe(processingKey, result, input, experience, ticks);
-                case "blast-furnace" -> new BlastingRecipe(processingKey, result, input, experience, ticks);
-                case "campfire" -> new CampfireRecipe(processingKey, result, input, experience, ticks);
-                case "stonecutter" -> new StonecuttingRecipe(processingKey, result, input);
+                case "furnace" -> new FurnaceRecipe(key, result, input, experience, ticks);
+                case "smoker" -> new SmokingRecipe(key, result, input, experience, ticks);
+                case "blast-furnace" -> new BlastingRecipe(key, result, input, experience, ticks);
+                case "campfire" -> new CampfireRecipe(key, result, input, experience, ticks);
+                case "stonecutter" -> new StonecuttingRecipe(key, result, input);
                 default -> throw new IllegalArgumentException("Unknown recipe type: " + type);
             };
-            RecipeUpdates.replace(processingKey, processing);
+            register(key, processing);
             return;
         }
         var shape = section.getStringList("shape");
         if (shape.size() != 3) return;
-
-        NamespacedKey key = new NamespacedKey(plugin, id.toLowerCase());
 
         ShapedRecipe recipe = new ShapedRecipe(key, result);
         recipe.shape(shape.toArray(new String[0]));
@@ -111,6 +144,6 @@ public class DrugRecipeHelper {
             if (nicotine == null) return;
             recipe.setIngredient('S', new RecipeChoice.ExactChoice(nicotine));
         }
-        RecipeUpdates.replace(key, recipe);
+        register(key, recipe);
     }
 }
