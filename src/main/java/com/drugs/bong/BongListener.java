@@ -197,8 +197,8 @@ public class BongListener implements Listener {
 
     private void cleanupUnsupportedBongs() {
         for (BongRegistry.BongData data : BongRegistry.getSnapshot().values()) {
-            Location anchor = data.getAnchor();
-            if (anchor == null || anchor.getWorld() == null) {
+            Location anchor = data.getLoadedAnchor();
+            if (anchor == null) {
                 continue;
             }
 
