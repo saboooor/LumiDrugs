@@ -58,7 +58,10 @@ public class StrainsCommand implements CommandExecutor, TabCompleter {
             }
 
             ItemStack item = CannabisPlantListener.createStrainFern(strain.getId());
-            target.getInventory().addItem(item);
+            if (!target.getInventory().addItem(item).isEmpty()) {
+                sender.sendMessage(ChatColor.RED + target.getName() + " has no space for this strain plant.");
+                return true;
+            }
             sender.sendMessage(ChatColor.GREEN + "Gave " + target.getName() + " a " + strain.getDisplayName() + " strain plant.");
             if (!sender.getName().equalsIgnoreCase(target.getName())) {
                 target.sendMessage(ChatColor.GREEN + "You received a " + strain.getDisplayName() + " strain plant.");
