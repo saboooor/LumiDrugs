@@ -1,5 +1,6 @@
 package com.drugs.farm;
 
+import com.drugs.config.YamlFileLoader;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -23,6 +24,7 @@ public class FarmManager {
     private final Map<UUID, String> farmByVillager = new ConcurrentHashMap<>();
     private final java.util.Set<String> packed = ConcurrentHashMap.newKeySet();
     private final File file;
+    private boolean loadFailed;
 
     public FarmManager(File dataFolder) {
         this.file = new File(dataFolder, "farms.yml");
@@ -160,6 +162,7 @@ public class FarmManager {
     }
 
     public void save() {
+        if (loadFailed) return;
         YamlConfiguration yaml = new YamlConfiguration();
         for (Farm farm : farmsById.values()) {
             String base = "farms." + farm.getFarmId();
@@ -191,16 +194,15 @@ public class FarmManager {
     }
 
     public void load() {
+        loadFailed = true;
+        YamlConfiguration yaml = YamlFileLoader.loadData(file, "farms");
         packed.clear();
         farmsById.clear();
         farmByController.clear();
         farmByVillager.clear();
-        File source = file;
-        if (!source.exists()) return;
-
-        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(source);
         ConfigurationSection section = yaml.getConfigurationSection("farms");
         if (section == null) {
+            loadFailed = false;
             return;
         }
 
@@ -246,6 +248,7 @@ public class FarmManager {
             else farmByController.put(locKey(controller), farmId);
             refreshVillagerPersistence(farm);
         }
+        loadFailed = false;
     }
 
     private String locKey(Location location) {
