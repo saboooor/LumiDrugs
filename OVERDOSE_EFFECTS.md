@@ -8,7 +8,9 @@ The overdose system allows server owners to create unique consequences when play
 
 ## Configuration File
 
-All overdose settings are stored in `plugins/LumiDrugs/overdose.yml`. The file is organized into several sections:
+Put shared settings under `overdose` in `plugins/LumiDrugs/config.yml`. Each
+`drugs/<family>.yml` can override the effects under `drugs.<id>.overdose.effects`.
+The shared examples below are relative to the `overdose` section.
 
 ```yaml
 settings:     # Global settings
@@ -25,9 +27,20 @@ settings:
   enabled: true                # Enable/disable the entire overdose system
   threshold: 3                 # How many attempts before triggering effects
   track-per-drug: true         # Track overdose attempts per drug or globally
-  attempt-expiry: 30           # How long overdose attempts are remembered (minutes)
+  attempt-expiry: 15           # Minutes since the last attempt, 0 disables expiry
   broadcast-messages: true     # Whether to broadcast overdose messages
 ```
+
+Only doses taken **at** maximum tolerance count as attempts. With a threshold
+of three, the first two attempts do not advance staged effects. The third
+attempt triggers the first stage, the fourth triggers the second, and later
+attempts trigger the third. A drug-specific effect takes precedence over stages.
+
+With `track-per-drug: false`, all drugs share one attempt count per player.
+Taking a different drug below its cap leaves that count alone. Expiry clears
+attempts while preserving past stages. Changing tracking mode, disabling the
+system, or running `/drugs overdose reset <player>` clears both. The reset
+command preserves the player's tolerance.
 
 ## Effect Types
 

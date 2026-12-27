@@ -70,6 +70,34 @@ class OverdoseOutcomeTest {
         }
     }
 
+    @Test void sharedAttemptsGrantOneOutcomePerDoseAcrossDrugs() throws IOException {
+        load("""
+                settings: {threshold: 2, track-per-drug: false}
+                default:
+                  effects: [{type: death}]
+                """);
+        when(player.getUniqueId()).thenReturn(id);
+        when(player.isDead()).thenAnswer(call -> dead.get());
+        doAnswer(call -> { dead.set(true); return null; }).when(player).setHealth(0);
+        try (var config = mockStatic(ToleranceConfigLoader.class);
+             var achievements = mockStatic(AchievementManager.class)) {
+            config.when(() -> ToleranceConfigLoader.getMaxTolerance(anyString())).thenReturn(1);
+            achievements.when(AchievementManager::createContext).thenCallRealMethod();
+            ToleranceTracker.onDrugUse(player, "coffee");
+            ToleranceTracker.onDrugUse(player, "vape");
+
+            OverdoseTracker.handleOveruse(player, "coffee");
+            OverdoseTracker.handleOveruse(player, "vape");
+
+            achievements.verify(() -> AchievementManager.processTrigger(
+                    player, "overdose_survive", Map.of("drug_id", "coffee", "attempt", 1)));
+            achievements.verify(() -> AchievementManager.processTrigger(
+                    player, "overdose_death", Map.of("drug_id", "vape")));
+            achievements.verifyNoMoreInteractions();
+            verify(player).setHealth(0);
+        }
+    }
+
     @Test void configuredDeathHappensOnceAndPreservesLaterMessages() throws IOException {
         load("""
                 settings: {threshold: 1}
