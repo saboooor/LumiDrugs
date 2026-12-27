@@ -89,7 +89,7 @@ public class AddictionManager {
             Map<String, AddictionState> playerData = addictionData.get(player.getUniqueId());
             if (playerData == null) continue;
 
-            for (Map.Entry<String, AddictionState> entry : new HashMap<>(playerData).entrySet()) {
+            for (Map.Entry<String, AddictionState> entry : playerData.entrySet()) {
                 String drugId = entry.getKey();
                 AddictionState state = entry.getValue();
                 AddictionDrugProfile profile = AddictionConfigLoader.getDrugProfile(drugId);
@@ -151,8 +151,9 @@ public class AddictionManager {
             }
             applyWithdrawalEffects(player, profile, duration);
             state.setWithdrawalActive(true);
-            com.drugs.overdose.OverdoseWarnings.check(player);
             if (!wasActive) {
+                // Subsequent reminders are handled by the periodic warning task.
+                com.drugs.overdose.OverdoseWarnings.check(player);
                 notifyWithdrawalStarted(player, profile);
             }
         } else if (state.isWithdrawalActive()) {
@@ -178,7 +179,20 @@ public class AddictionManager {
     }
 
     public static boolean hasActiveWithdrawal(Player player) {
-        return !getWithdrawalTimers(player).isEmpty();
+        if (!AddictionConfigLoader.getSettings().isEnabled()) return false;
+        Map<String, AddictionState> states = addictionData.get(player.getUniqueId());
+        if (states == null) return false;
+        long now = System.currentTimeMillis();
+        for (var entry : states.entrySet()) {
+            if (withdrawalTicks(entry.getKey(), entry.getValue(), now) != 0) return true;
+        }
+        return false;
+    }
+
+    private static int withdrawalTicks(String drug, AddictionState state, long now) {
+        if (!state.isWithdrawalActive()) return 0;
+        var profile = AddictionConfigLoader.getDrugProfile(drug);
+        return profile == null ? 0 : WithdrawalTiming.remainingTicks(state, profile, now);
     }
 
     public static AddictionState getState(Player player, String drugId) {
@@ -213,9 +227,7 @@ public class AddictionManager {
         if (states == null) return Map.of();
         Map<String, Integer> timers = new HashMap<>();
         for (var entry : states.entrySet()) {
-            var profile = AddictionConfigLoader.getDrugProfile(entry.getKey());
-            if (profile == null || !entry.getValue().isWithdrawalActive()) continue;
-            int ticks = WithdrawalTiming.remainingTicks(entry.getValue(), profile, now);
+            int ticks = withdrawalTicks(entry.getKey(), entry.getValue(), now);
             if (ticks != 0) timers.put(entry.getKey(), ticks);
         }
         return timers;
