@@ -42,7 +42,7 @@ public final class FarmItems {
         data.set("id", farm.getFarmId());
         data.set("enabled", farm.isEnabled());
         data.set("drop-overflow-items", farm.shouldDropOverflowItems());
-        data.set("output-chest", FarmManager.serializeLocation(farm.getOutputChest()));
+        data.set("output-chest", farm.outputChestKey());
         data.set("region", farm.hasRegion());
         Location origin = farm.getControllerLocation();
         data.set("min", Arrays.asList(farm.getMinX() - origin.getBlockX(), farm.getMinY() - origin.getBlockY(), farm.getMinZ() - origin.getBlockZ()));
@@ -67,7 +67,7 @@ public final class FarmItems {
                     || first.getBlockY() < location.getWorld().getMinHeight()
                     || second.getBlockY() >= location.getWorld().getMaxHeight())) throw new IllegalArgumentException();
             if (data.getBoolean("region", true)) farm.setRegion(location.getWorld(), first, second);
-            farm.setOutputChest(FarmManager.deserializeLocation(data.getString("output-chest")));
+            farm.restoreOutputChest(data.getString("output-chest"));
             farm.setEnabled(data.getBoolean("enabled", true));
             farm.setDropOverflowItems(data.getBoolean("drop-overflow-items", true));
             for (String worker : data.getStringList("workers")) {

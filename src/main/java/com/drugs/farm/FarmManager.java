@@ -3,7 +3,6 @@ package com.drugs.farm;
 import com.drugs.config.YamlFileLoader;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Entity;
@@ -34,12 +33,12 @@ public class FarmManager {
         String id = UUID.randomUUID().toString().substring(0, 8);
         Farm farm = new Farm(id, controller);
         farmsById.put(id, farm);
-        farmByController.put(locKey(controller), id);
+        farmByController.put(farm.controllerKey(), id);
         return farm;
     }
 
     public void packFarm(Farm farm) {
-        farmByController.remove(locKey(farm.getControllerLocation()));
+        farmByController.remove(farm.controllerKey());
         packed.add(farm.getFarmId());
         save();
     }
@@ -62,7 +61,7 @@ public class FarmManager {
         });
         farmsById.put(id, farm);
         packed.remove(id);
-        farmByController.put(locKey(farm.getControllerLocation()), id);
+        farmByController.put(farm.controllerKey(), id);
         for (UUID worker : farm.getAssignedVillagers()) farmByVillager.put(worker, id);
         refreshVillagerPersistence(farm);
         save();
@@ -70,12 +69,16 @@ public class FarmManager {
     }
 
     public Farm getByController(Location location) {
-        String id = farmByController.get(locKey(location));
+        if (location == null || location.getWorld() == null) return null;
+        String key = FarmLocation.key(location.getWorld().getUID(), location);
+        String id = key == null ? null : farmByController.get(key);
         return id == null ? null : farmsById.get(id);
     }
 
     public Collection<Farm> getFarms() {
-        return farmsById.values().stream().filter(farm -> !packed.contains(farm.getFarmId())).toList();
+        return farmsById.values().stream()
+                .filter(farm -> !packed.contains(farm.getFarmId()) && farm.isControllerAvailable())
+                .toList();
     }
 
     public Farm getByVillager(UUID uuid) {
@@ -150,7 +153,7 @@ public class FarmManager {
     public void removeFarm(Farm farm) {
         packed.remove(farm.getFarmId());
         farmsById.remove(farm.getFarmId());
-        farmByController.remove(locKey(farm.getControllerLocation()));
+        farmByController.remove(farm.controllerKey());
         for (UUID villagerId : farm.getAssignedVillagers()) {
             farmByVillager.remove(villagerId);
         }
@@ -166,9 +169,9 @@ public class FarmManager {
         YamlConfiguration yaml = new YamlConfiguration();
         for (Farm farm : farmsById.values()) {
             String base = "farms." + farm.getFarmId();
-            yaml.set(base + ".controller", serializeLocation(farm.getControllerLocation()));
+            yaml.set(base + ".controller", farm.controllerKey());
             yaml.set(base + ".world", farm.getWorldId() == null ? null : farm.getWorldId().toString());
-            yaml.set(base + ".output-chest", serializeLocation(farm.getOutputChest()));
+            yaml.set(base + ".output-chest", farm.outputChestKey());
             yaml.set(base + ".enabled", farm.isEnabled());
             yaml.set(base + ".drop-overflow-items", farm.shouldDropOverflowItems());
             yaml.set(base + ".packed", packed.contains(farm.getFarmId()));
@@ -208,27 +211,28 @@ public class FarmManager {
 
         for (String farmId : section.getKeys(false)) {
             String base = "farms." + farmId;
-            Location controller = deserializeLocation(yaml.getString(base + ".controller"));
-            if (controller == null) {
+            FarmLocation savedController = FarmLocation.parse(yaml.getString(base + ".controller"));
+            if (savedController == null) {
                 continue;
             }
 
-            Farm farm = new Farm(farmId, controller);
-            farm.setOutputChest(deserializeLocation(yaml.getString(base + ".output-chest")));
+            Farm farm = new Farm(farmId, savedController);
+            farm.restoreOutputChest(yaml.getString(base + ".output-chest"));
             farm.setEnabled(yaml.getBoolean(base + ".enabled", true));
             farm.setDropOverflowItems(yaml.getBoolean(base + ".drop-overflow-items", true));
-            String worldRaw = yaml.getString(base + ".world");
-            World world = worldRaw != null ? Bukkit.getWorld(UUID.fromString(worldRaw)) : controller.getWorld();
-            if (world != null && yaml.getBoolean(base + ".region-defined", true)) {
-                Location first = new Location(world,
+            if (yaml.getBoolean(base + ".region-defined", true)) {
+                String worldRaw = yaml.getString(base + ".world");
+                UUID worldId = worldRaw != null ? UUID.fromString(worldRaw) : savedController.worldId();
+                Location controller = farm.getControllerLocation();
+                Location first = new Location(null,
                         yaml.getInt(base + ".region.minX", controller.getBlockX()),
                         yaml.getInt(base + ".region.minY", controller.getBlockY()),
                         yaml.getInt(base + ".region.minZ", controller.getBlockZ()));
-                Location second = new Location(world,
+                Location second = new Location(null,
                         yaml.getInt(base + ".region.maxX", controller.getBlockX()),
                         yaml.getInt(base + ".region.maxY", controller.getBlockY()),
                         yaml.getInt(base + ".region.maxZ", controller.getBlockZ()));
-                farm.setRegion(world, first, second);
+                farm.setRegionById(worldId, first, second);
             }
 
             for (String villagerId : yaml.getStringList(base + ".villagers")) {
@@ -245,34 +249,9 @@ public class FarmManager {
 
             farmsById.put(farmId, farm);
             if (yaml.getBoolean(base + ".packed", false)) packed.add(farmId);
-            else farmByController.put(locKey(controller), farmId);
+            else farmByController.put(farm.controllerKey(), farmId);
             refreshVillagerPersistence(farm);
         }
         loadFailed = false;
-    }
-
-    private String locKey(Location location) {
-        return serializeLocation(location);
-    }
-
-    static String serializeLocation(Location location) {
-        if (location == null || location.getWorld() == null) return null;
-        return location.getWorld().getUID() + ":" + location.getBlockX() + ":" + location.getBlockY() + ":" + location.getBlockZ();
-    }
-
-    static Location deserializeLocation(String raw) {
-        if (raw == null || raw.isEmpty()) return null;
-        String[] split = raw.split(":");
-        if (split.length != 4) return null;
-        try {
-            World world = Bukkit.getWorld(UUID.fromString(split[0]));
-            if (world == null) return null;
-            return new Location(world,
-                    Integer.parseInt(split[1]),
-                    Integer.parseInt(split[2]),
-                    Integer.parseInt(split[3]));
-        } catch (Exception ex) {
-            return null;
-        }
     }
 }
