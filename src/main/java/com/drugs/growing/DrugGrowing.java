@@ -19,6 +19,9 @@ import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.*;
 
 /** Timed, persistent ingredient crops. All mutations run on the server thread. */
@@ -45,7 +48,8 @@ public final class DrugGrowing implements Listener {
     private record Plant(String crop, int elapsed) {}
     private final Map<String, Plant> plants = new HashMap<>();
     private final Object saveLock = new Object();
-    private boolean dirty;
+    private volatile boolean dirty;
+    private volatile long latestSave;
     private final DrugsV2 plugin;
     private final File file;
 
@@ -534,19 +538,52 @@ public final class DrugGrowing implements Listener {
     }
     private void saveAsync() {
         if (!dirty) return;
-        dirty = false;
-        Map<String, Plant> snapshot = new HashMap<>(plants);
-        plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> writeSnapshot(snapshot));
+        try {
+            plugin.getServer().getScheduler().runTaskAsynchronously(plugin, captureSave());
+        } catch (RuntimeException ex) {
+            dirty = true;
+            throw ex;
+        }
     }
+
     public void save() {
-        dirty = false;
-        writeSnapshot(new HashMap<>(plants));
+        captureSave().run();
     }
-    private void writeSnapshot(Map<String, Plant> snapshot) {
+
+    // Only the server thread captures state. Workers can start in any order, even after shutdown saves.
+    private Runnable captureSave() {
+        var snapshot = new HashMap<>(plants);
+        long revision = ++latestSave;
+        dirty = false;
+        return () -> writeSnapshot(snapshot, revision);
+    }
+
+    private void writeSnapshot(Map<String, Plant> snapshot, long revision) {
         synchronized (saveLock) {
+            if (revision != latestSave) return;
             var yaml = new YamlConfiguration();
             snapshot.forEach((key, plant) -> { yaml.set(key + ".crop", plant.crop()); yaml.set(key + ".elapsed", plant.elapsed()); });
-            try { yaml.save(file); } catch (IOException e) { plugin.getLogger().warning("Cannot save ingredient crops: " + e.getMessage()); }
+            try {
+                replaceSave(yaml);
+            } catch (IOException ex) {
+                if (revision == latestSave) dirty = true;
+                plugin.getLogger().warning("Cannot save ingredient crops: " + ex.getMessage());
+            }
+        }
+    }
+
+    private void replaceSave(YamlConfiguration yaml) throws IOException {
+        var target = file.toPath().toAbsolutePath();
+        var temporary = Files.createTempFile(target.getParent(), "ingredient-plants-", ".tmp");
+        try {
+            yaml.save(temporary.toFile());
+            try {
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporary);
         }
     }
 }
