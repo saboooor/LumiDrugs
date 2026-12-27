@@ -11,6 +11,7 @@ import org.bukkit.plugin.Plugin;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -45,7 +46,7 @@ public class CureRegistry {
 
     public static CureProfile getProfileById(String id) {
         if (id == null) return null;
-        CureProfile profile = cureProfiles.get(id.toLowerCase());
+        CureProfile profile = cureProfiles.get(id.toLowerCase(Locale.ROOT));
         return profile != null ? profile : AddictionConfigLoader.getCureProfile(id);
     }
 
@@ -56,13 +57,11 @@ public class CureRegistry {
     }
 
     public static CureProfile getProfileFromItem(ItemStack item) {
-        if (item == null) return null;
-        for (CureProfile profile : cureProfiles.values()) {
-            if (profile.isEnabled() && profile.isItemEnabled() && profile.matches(item)) {
-                return profile;
-            }
-        }
-        return null;
+        String type = CureProfile.cureId(item);
+        if (type == null) return null;
+        CureProfile profile = cureProfiles.get(type.toLowerCase(Locale.ROOT));
+        if (profile == null || !profile.isEnabled() || !profile.isItemEnabled()) return null;
+        return item.getType() == profile.getMaterial() ? profile : null;
     }
 
     public static Set<String> getRegisteredCureNames() {

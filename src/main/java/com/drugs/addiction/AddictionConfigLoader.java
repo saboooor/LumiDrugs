@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -76,7 +77,7 @@ public class AddictionConfigLoader {
                     blockWithdrawalSeconds
             );
 
-            cureProfiles.put(key.toLowerCase(), profile);
+            cureProfiles.put(key.toLowerCase(Locale.ROOT), profile);
         }
     }
 
@@ -144,7 +145,7 @@ public class AddictionConfigLoader {
 
     public static CureProfile getCureProfile(String cureId) {
         if (cureId == null) return null;
-        return cureProfiles.get(cureId.toLowerCase());
+        return cureProfiles.get(cureId.toLowerCase(Locale.ROOT));
     }
 
     public static Map<String, CureProfile> getCureProfiles() {

@@ -1,5 +1,6 @@
 package com.drugs.addiction;
 
+import com.drugs.items.DrugItemMetadata;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
@@ -25,7 +26,6 @@ public class CureProfile {
     private final double reducePoints;
     private final int blockWithdrawalSeconds;
 
-    private final String strippedDisplayName;
     private final ItemStack cachedItem;
     private final List<String> formattedLore;
 
@@ -50,7 +50,6 @@ public class CureProfile {
         this.reducePoints = reducePoints;
         this.blockWithdrawalSeconds = blockWithdrawalSeconds;
 
-        this.strippedDisplayName = ChatColor.stripColor(ChatColor.translateAlternateColorCodes('&', displayName));
         List<String> tempLore = new ArrayList<>();
         for (String line : this.lore) {
             tempLore.add(ChatColor.translateAlternateColorCodes('&', line));
@@ -72,18 +71,21 @@ public class CureProfile {
         if (meta != null) {
             meta.setDisplayName(ChatColor.translateAlternateColorCodes('&', displayName));
             meta.setLore(new ArrayList<>(formattedLore));
-            com.drugs.items.DrugItemMetadata.setItemType(meta, id);
+            DrugItemMetadata.setItemType(meta, id);
             item.setItemMeta(meta);
         }
         return item;
     }
 
     public boolean matches(ItemStack item) {
-        if (item == null || item.getType() != material || !item.hasItemMeta()) return false;
+        return item != null && item.getType() == material && id.equalsIgnoreCase(cureId(item));
+    }
+
+    static String cureId(ItemStack item) {
+        if (item == null || !item.hasItemMeta()) return null;
         ItemMeta meta = item.getItemMeta();
-        if (meta == null || !meta.hasDisplayName()) return false;
-        String itemName = ChatColor.stripColor(meta.getDisplayName());
-        return itemName.equalsIgnoreCase(strippedDisplayName);
+        // Drugs also carry item_type and can share a configured cure's ID and material.
+        return DrugItemMetadata.getDrugId(meta) == null ? DrugItemMetadata.getItemType(meta) : null;
     }
 
     public String getId() {
