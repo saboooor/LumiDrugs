@@ -9,7 +9,6 @@ import com.drugs.achievements.CustomAchievementLoader;
 import com.drugs.addiction.AddictionConfigLoader;
 import com.drugs.addiction.AddictionManager;
 import com.drugs.addiction.CureRegistry;
-import com.drugs.bong.BongConfigLoader;
 import com.drugs.bong.BongItemFactory;
 import com.drugs.bong.BongRegistry;
 import com.drugs.cartel.EnforcerGuide;
@@ -386,13 +385,11 @@ public class DrugsCommand implements CommandExecutor {
                 OverdoseEffectManager.load(DrugsV2.getInstance().getDataFolder());
                 AddictionConfigLoader.load(DrugsV2.getInstance());
                 StrainConfigLoader.load(DrugsV2.getInstance().getDataFolder());
-                BongConfigLoader.load(DrugsV2.getInstance().getDataFolder());
+                DrugsV2.getInstance().reloadMechanics();
                 CannabisPlantRegistry.cleanupInvalidPlants();
-                BongRegistry.init(DrugsV2.getInstance().getDataFolder());
                 if (DrugsV2.getInstance().getBongListener() != null) {
                     BongRegistry.respawnMissing(DrugsV2.getInstance().getBongListener());
                 }
-                com.drugs.recipes.FlavorVariants.load(DrugsV2.getInstance().getDataFolder());
                 DrugRegistry.init(DrugsV2.getInstance());
                 CustomAchievementLoader.load(DrugsV2.getInstance().getDataFolder());
                 CureRegistry.init(DrugsV2.getInstance());
