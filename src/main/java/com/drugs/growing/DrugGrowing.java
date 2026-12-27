@@ -45,7 +45,7 @@ public final class DrugGrowing implements Listener {
         Map.entry("cigarette", "tobacco"), Map.entry("cigar", "tobacco"),
         Map.entry("chewing_tobacco", "tobacco"),
         Map.entry("caffeine", "coffee"), Map.entry("energy_drink", "coffee"));
-    private record Plant(String crop, int elapsed) {}
+    private record Plant(String crop, int elapsed, CropPosition position) {}
     private final Map<String, Plant> plants = new HashMap<>();
     private final Object saveLock = new Object();
     private volatile boolean dirty;
@@ -60,7 +60,12 @@ public final class DrugGrowing implements Listener {
         reloadConfiguration();
         for (String key : saved.getKeys(false)) {
             String crop = saved.getString(key + ".crop");
-            if (crops.containsKey(crop)) plants.put(key, new Plant(crop, Math.max(0, saved.getInt(key + ".elapsed"))));
+            if (!crops.containsKey(crop)) continue;
+            CropPosition position = CropPosition.parse(key);
+            if (position == null) {
+                plugin.getLogger().warning("Invalid crop position in " + file.getName() + ", leaving it inactive: " + key);
+            }
+            plants.put(key, new Plant(crop, Math.max(0, saved.getInt(key + ".elapsed")), position));
         }
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 20L, 20L);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::saveAsync, 1200L, 1200L);
@@ -251,7 +256,7 @@ public final class DrugGrowing implements Listener {
         }
     }
     private static String key(Block block) {
-        return block.getWorld().getUID() + ":" + block.getX() + ":" + block.getY() + ":" + block.getZ();
+        return CropPosition.key(block.getWorld().getUID(), block.getX(), block.getY(), block.getZ());
     }
     static Material plantBlock(String crop) { return plantBlocks.getOrDefault(crop, Material.WHEAT); }
 
@@ -287,9 +292,17 @@ public final class DrugGrowing implements Listener {
     }
 
     public void trackCannabis(Block block) {
-        if (plants.putIfAbsent(key(block), new Plant("cannabis", block.getType() == Material.LARGE_FERN ? crops.get("cannabis").seconds() : 0)) == null) {
+        CropPosition position = new CropPosition(block);
+        int elapsed = block.getType() == Material.LARGE_FERN ? crops.get("cannabis").seconds() : 0;
+        if (plants.putIfAbsent(position.key(), new Plant("cannabis", elapsed, position)) == null) {
             dirty = true;
         }
+    }
+
+    void trackPlant(Block block, String crop, int elapsed) {
+        CropPosition position = new CropPosition(block);
+        plants.put(position.key(), new Plant(crop, elapsed, position));
+        dirty = true;
     }
 
     public void forget(Block block) {
@@ -337,6 +350,7 @@ public final class DrugGrowing implements Listener {
     }
 
     public boolean isMature(Block block) {
+        if (plants.isEmpty() || block.isEmpty()) return false;
         block = root(block);
         Plant plant = plants.get(key(block));
         return matchesPlant(block, plant)
@@ -375,8 +389,7 @@ public final class DrugGrowing implements Listener {
                 || !(block.getRelative(0, -1, 0).getBlockData() instanceof org.bukkit.block.data.type.Farmland soil)
                 || soil.getMoisture() == 0) return false;
         if (!placeModel(block, type.substring(5))) return false;
-        plants.put(key(block), new Plant(type.substring(5), 0));
-        dirty = true;
+        trackPlant(block, type.substring(5), 0);
         return true;
     }
 
@@ -403,8 +416,7 @@ public final class DrugGrowing implements Listener {
             return;
         }
         String cropId = type.substring(5);
-        plants.put(key(block), new Plant(cropId, 0));
-        dirty = true;
+        trackPlant(block, cropId, 0);
         if (event.getPlayer().getGameMode() != GameMode.CREATIVE) event.getItem().setAmount(event.getItem().getAmount() - 1);
         Map<String, Object> context = AchievementManager.createContext();
         context.put("crop_id", cropId);
@@ -501,12 +513,12 @@ public final class DrugGrowing implements Listener {
         var iterator = plants.entrySet().iterator();
         while (iterator.hasNext()) {
             var entry = iterator.next();
-            String[] parts = entry.getKey().split(":");
-            World world = Bukkit.getWorld(UUID.fromString(parts[0]));
-            int x = Integer.parseInt(parts[1]), y = Integer.parseInt(parts[2]), z = Integer.parseInt(parts[3]);
-            if (world == null || !world.isChunkLoaded(x >> 4, z >> 4)) continue;
-            Block block = world.getBlockAt(x, y, z);
             Plant plant = entry.getValue();
+            CropPosition position = plant.position();
+            if (position == null) continue; // Preserve invalid rows for repair on disk.
+            World world = Bukkit.getWorld(position.worldId());
+            if (world == null || !world.isChunkLoaded(position.x() >> 4, position.z() >> 4)) continue;
+            Block block = world.getBlockAt(position.x(), position.y(), position.z());
             if (!matchesPlant(block, plant)) { iterator.remove(); dirty = true; continue; }
             if (block.getType() == Material.LILAC
                     && block.getBlockData() instanceof org.bukkit.block.data.Bisected half
@@ -517,7 +529,6 @@ public final class DrugGrowing implements Listener {
                         && upperHalf.getHalf() == org.bukkit.block.data.Bisected.Half.TOP) upper.setType(Material.AIR, false);
                 placeModel(block, plant.crop());
             }
-            if (!plant.crop().equals("cannabis") && block.getType() != plantBlock(plant.crop()) && !placeModel(block, plant.crop())) continue;
             Block soil = block.getRelative(0, -1, 0);
             if (!(soil.getBlockData() instanceof org.bukkit.block.data.type.Farmland farmland) || farmland.getMoisture() == 0 || block.getLightLevel() < 9) continue;
             if (plant.crop().equals("cannabis") && block.getType() == Material.FERN
@@ -525,7 +536,7 @@ public final class DrugGrowing implements Listener {
             int seconds = crops.get(plant.crop()).seconds();
             int elapsed = Math.min(seconds, plant.elapsed() + 1);
             if (elapsed != plant.elapsed()) {
-                entry.setValue(new Plant(plant.crop(), elapsed));
+                entry.setValue(new Plant(plant.crop(), elapsed, position));
                 dirty = true;
             }
             if (plant.crop().equals("cannabis") && elapsed >= seconds && block.getType() == Material.FERN)

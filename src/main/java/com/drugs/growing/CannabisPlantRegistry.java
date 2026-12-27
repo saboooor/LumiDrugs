@@ -10,7 +10,6 @@ import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class CannabisPlantRegistry {
@@ -24,7 +23,7 @@ public class CannabisPlantRegistry {
     }
 
     private static String key(Location location) {
-        return location.getWorld().getUID() + ":" + location.getBlockX() + ":" + location.getBlockY() + ":" + location.getBlockZ();
+        return CropPosition.key(location.getWorld().getUID(), location.getBlockX(), location.getBlockY(), location.getBlockZ());
     }
 
     public static void setPlant(Location location, String strainId) {
@@ -83,24 +82,10 @@ public class CannabisPlantRegistry {
 
 
     private static Location parseKey(String key) {
-        String[] parts = key.split(":");
-        if (parts.length != 4) {
-            return null;
-        }
-
-        try {
-            World world = Bukkit.getWorld(UUID.fromString(parts[0]));
-            if (world == null) {
-                return null;
-            }
-
-            int x = Integer.parseInt(parts[1]);
-            int y = Integer.parseInt(parts[2]);
-            int z = Integer.parseInt(parts[3]);
-            return new Location(world, x, y, z);
-        } catch (Exception ignored) {
-            return null;
-        }
+        CropPosition position = CropPosition.parse(key);
+        if (position == null) return null;
+        World world = Bukkit.getWorld(position.worldId());
+        return world == null ? null : new Location(world, position.x(), position.y(), position.z());
     }
 
     public static void cleanupInvalidPlants() {

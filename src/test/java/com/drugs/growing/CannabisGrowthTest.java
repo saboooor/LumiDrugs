@@ -47,10 +47,7 @@ class CannabisGrowthTest {
         var type = new AtomicReference<>(Material.FERN);
         when(root.getType()).thenAnswer(call -> type.get());
         doAnswer(call -> { type.set(call.getArgument(0)); return null; }).when(root).setType(any(), eq(false));
-        var plantClass = Class.forName("com.drugs.growing.DrugGrowing$Plant");
-        var constructor = plantClass.getDeclaredConstructor(String.class, int.class);
-        constructor.setAccessible(true);
-        plants.put(id + ":0:0:0", constructor.newInstance("cannabis", 0));
+        growing.trackCannabis(root);
         var tick = DrugGrowing.class.getDeclaredMethod("tick");
         tick.setAccessible(true);
         try (var bukkit = mockStatic(Bukkit.class); var registry = mockStatic(CannabisPlantRegistry.class)) {
