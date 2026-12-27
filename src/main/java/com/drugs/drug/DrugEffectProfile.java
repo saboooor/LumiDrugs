@@ -6,7 +6,7 @@ import com.drugs.tolerance.ToleranceTracker;
 import com.drugs.addiction.AddictionManager;
 import com.drugs.config.MechanicsConfig;
 import com.drugs.items.DrugItemMetadata;
-import com.drugs.overdose.OverdoseEffectManager;
+import com.drugs.overdose.OverdoseTracker;
 import com.drugs.status.DrugStatusTracker;
 import com.drugs.strains.StrainConfigLoader;
 import com.drugs.strains.StrainProfile;
@@ -68,6 +68,8 @@ public class DrugEffectProfile {
      * Applies the drug effects to the player, scaling with tolerance.
      */
     public void applyEffects(Player player, ItemStack sourceItem) {
+        // A laced item's first dose may already have killed the player.
+        if (player.isDead()) return;
         com.drugs.overdose.OverdoseWarnings.beforeUse(player, id);
         int toleranceLevel = ToleranceTracker.getToleranceLevel(player, id);
         int max = ToleranceConfigLoader.getMaxTolerance(id);
@@ -86,16 +88,7 @@ public class DrugEffectProfile {
             ToleranceTracker.onDrugUse(player, id); // consume, track use
             AddictionManager.onDrugUse(player, id);
 
-            int overdoseCount = ToleranceTracker.incrementOverdoseCount(player, id);
-            boolean shouldDie = OverdoseEffectManager.processOverdose(player, id, overdoseCount);
-            
-            if (shouldDie) {
-                // Let the overdose manager handle the death effects
-                player.setHealth(0.0);
-            } else if (overdoseCount < 3) {
-                player.sendMessage(ChatColor.RED + "You're too tolerant to feel anything.");
-            }
-
+            OverdoseTracker.handleOveruse(player, id);
             return;
         }
 

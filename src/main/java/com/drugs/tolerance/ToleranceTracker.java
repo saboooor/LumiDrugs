@@ -3,7 +3,6 @@ package com.drugs.tolerance;
 import com.drugs.achievements.AchievementManager;
 import com.drugs.bootstrap.PerformanceOptimizer;
 import com.drugs.overdose.OverdoseAttempts;
-import com.drugs.overdose.OverdoseEffectManager;
 
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
@@ -176,15 +175,7 @@ public class ToleranceTracker {
     }
 
     public static int incrementOverdoseCount(Player player, String drugId) {
-        int current = OverdoseAttempts.increment(player.getUniqueId(), drugId, System.currentTimeMillis());
-        if (current > 0 && current < OverdoseEffectManager.getThreshold()) {
-            Map<String, Object> context = AchievementManager.createContext();
-            context.put("drug_id", drugId);
-            context.put("attempt", current);
-            AchievementManager.processTrigger(player, "overdose_survive", context);
-        }
-        
-        return current;
+        return OverdoseAttempts.increment(player.getUniqueId(), drugId, System.currentTimeMillis());
     }
 
     public static void resetOverdoseCount(Player player, String drugId) {
