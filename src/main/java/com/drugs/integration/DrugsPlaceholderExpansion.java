@@ -11,7 +11,12 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Locale;
+
 public class DrugsPlaceholderExpansion extends PlaceholderExpansion {
+    private static final String MAX_SUFFIX = "_max";
+    private static final String EFFECTIVENESS_SUFFIX = "_effectiveness";
+
     private final DrugsV2 plugin;
 
     public DrugsPlaceholderExpansion(DrugsV2 plugin) {
@@ -50,15 +55,15 @@ public class DrugsPlaceholderExpansion extends PlaceholderExpansion {
         }
 
         // Handle tolerance placeholders: %drugs_<drugname>%
-        String drugId = params.toLowerCase();
+        String drugId = params.toLowerCase(Locale.ROOT);
         if (DrugRegistry.isDrugRegistered(drugId)) {
             int tolerance = ToleranceTracker.getToleranceLevel(onlinePlayer, drugId);
             return String.valueOf(tolerance);
         }
 
         // Handle max tolerance placeholders: %drugs_<drugname>_max%
-        if (params.toLowerCase().endsWith("_max")) {
-            String drug = params.substring(0, params.length() - 4).toLowerCase();
+        if (drugId.endsWith(MAX_SUFFIX)) {
+            String drug = drugId.substring(0, drugId.length() - MAX_SUFFIX.length());
             if (DrugRegistry.isDrugRegistered(drug)) {
                 int maxTolerance = ToleranceConfigLoader.getMaxTolerance(drug);
                 return String.valueOf(maxTolerance);
@@ -66,12 +71,12 @@ public class DrugsPlaceholderExpansion extends PlaceholderExpansion {
         }
 
         // Handle effectiveness placeholders: %drugs_<drugname>_effectiveness%
-        if (params.toLowerCase().endsWith("_effectiveness")) {
-            String drug = params.substring(0, params.length() - 13).toLowerCase();
+        if (drugId.endsWith(EFFECTIVENESS_SUFFIX)) {
+            String drug = drugId.substring(0, drugId.length() - EFFECTIVENESS_SUFFIX.length());
             if (DrugRegistry.isDrugRegistered(drug)) {
                 int tolerance = ToleranceTracker.getToleranceLevel(onlinePlayer, drug);
                 double effectiveness = ToleranceConfigLoader.getEffectivenessMultiplier(drug, tolerance) * 100;
-                return String.format("%.1f", effectiveness);
+                return String.format(Locale.ROOT, "%.1f", effectiveness);
             }
         }
 
