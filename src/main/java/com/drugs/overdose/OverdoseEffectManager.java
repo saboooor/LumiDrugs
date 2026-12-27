@@ -25,7 +25,6 @@ public class OverdoseEffectManager {
     private static boolean enabled = true;
     private static int threshold = 3;
     private static boolean trackPerDrug = true;
-    private static int attemptExpiry = 30;
     private static boolean broadcastMessages = true;
     
     private static boolean stagedEnabled = false;
@@ -38,7 +37,6 @@ public class OverdoseEffectManager {
     private static final List<OverdoseEffect> randomEffects = new ArrayList<>();
     
     // Track player overdose counts for staged effects
-    private static final Map<UUID, Integer> globalOverdoseCounts = new ConcurrentHashMap<>();
     private static final Map<UUID, Map<String, Integer>> drugOverdoseCounts = new ConcurrentHashMap<>();
     
     /**
@@ -53,16 +51,16 @@ public class OverdoseEffectManager {
         stagedEffects.clear();
         randomEffects.clear();
         
-        // Load global settings
-        ConfigurationSection settingsSection = config.getConfigurationSection("settings");
-        if (settingsSection != null) {
-            enabled = settingsSection.getBoolean("enabled", true);
-            threshold = settingsSection.getInt("threshold", 3);
-            trackPerDrug = settingsSection.getBoolean("track-per-drug", true);
-            attemptExpiry = settingsSection.getInt("attempt-expiry", 30);
-            broadcastMessages = settingsSection.getBoolean("broadcast-messages", true);
-        }
-        
+        enabled = config.getBoolean("settings.enabled", true);
+        threshold = Math.max(1, config.getInt("settings.threshold", 3));
+        boolean separate = config.getBoolean("settings.track-per-drug", true);
+        if (!enabled || separate != trackPerDrug) drugOverdoseCounts.clear();
+        trackPerDrug = separate;
+        OverdoseAttempts.configure(enabled, trackPerDrug, config.getInt("settings.attempt-expiry", 30));
+        broadcastMessages = config.getBoolean("settings.broadcast-messages", true);
+        stagedEnabled = config.getBoolean("staged.enabled", false);
+        randomEnabled = config.getBoolean("random_effects.enabled", false);
+
         // Load default effects
         ConfigurationSection defaultSection = config.getConfigurationSection("default");
         if (defaultSection != null) {
@@ -84,8 +82,6 @@ public class OverdoseEffectManager {
         // Load staged effects
         ConfigurationSection stagedSection = config.getConfigurationSection("staged");
         if (stagedSection != null) {
-            stagedEnabled = stagedSection.getBoolean("enabled", false);
-            
             for (String stage : stagedSection.getKeys(false)) {
                 if (stage.equals("enabled")) continue;
                 
@@ -100,7 +96,6 @@ public class OverdoseEffectManager {
         // Load random effects
         ConfigurationSection randomSection = config.getConfigurationSection("random_effects");
         if (randomSection != null) {
-            randomEnabled = randomSection.getBoolean("enabled", false);
             randomEffects.addAll(loadEffectsFromParent(randomSection));
         }
         
@@ -255,28 +250,8 @@ public class OverdoseEffectManager {
      * @return true if the player should die
      */
     public static boolean processOverdose(Player player, String drugId, int attemptCount) {
-        if (!enabled) {
-            // Disabled overdose effects cannot cause a fatal result.
-            return false;
-        }
-        
-        // Track overdose counts for staged effects
-        UUID uuid = player.getUniqueId();
-        
-        // Update global count
-        int globalCount = globalOverdoseCounts.getOrDefault(uuid, 0) + 1;
-        globalOverdoseCounts.put(uuid, globalCount);
-        
-        // Update drug-specific count
-        Map<String, Integer> drugCounts = drugOverdoseCounts.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
-        int drugCount = drugCounts.getOrDefault(drugId.toLowerCase(), 0) + 1;
-        drugCounts.put(drugId.toLowerCase(), drugCount);
-        
-        // Check if we should apply effects yet
-        if (attemptCount < threshold) {
-            return false;
-        }
-        
+        if (!enabled || attemptCount < threshold) return false;
+
         // Determine which effects to apply
         List<OverdoseEffect> effectsToApply = new ArrayList<>();
         
@@ -286,7 +261,9 @@ public class OverdoseEffectManager {
         } 
         // Check for staged effects if enabled
         else if (stagedEnabled) {
-            int relevantCount = trackPerDrug ? drugCount : globalCount;
+            String key = trackPerDrug ? drugId.toLowerCase(Locale.ROOT) : "";
+            int relevantCount = drugOverdoseCounts.computeIfAbsent(player.getUniqueId(), ignored -> new ConcurrentHashMap<>())
+                    .merge(key, 1, Integer::sum);
             String stage;
             
             if (relevantCount == 1) {
@@ -338,7 +315,7 @@ public class OverdoseEffectManager {
      */
     public static void resetOverdoseCounts(Player player) {
         UUID uuid = player.getUniqueId();
-        globalOverdoseCounts.remove(uuid);
+        OverdoseAttempts.reset(uuid);
         drugOverdoseCounts.remove(uuid);
     }
     
