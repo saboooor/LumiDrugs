@@ -35,6 +35,11 @@ class ResinProcessingListenerTest {
             production.when(() -> ProductionRecipes.acceptsResin(input)).thenReturn(true);
             production.when(() -> ProductionRecipes.intermediate("processed_resin", null)).thenReturn(output);
             var listener = new ResinProcessingListener();
+            when(event.useItemInHand()).thenReturn(org.bukkit.event.Event.Result.DENY);
+            listener.process(event);
+            verifyNoInteractions(inventory);
+            verify(event, never()).setCancelled(true);
+            when(event.useItemInHand()).thenReturn(org.bukkit.event.Event.Result.DEFAULT);
             listener.process(event);
             verify(event).setCancelled(true);
             if (count == 1) {

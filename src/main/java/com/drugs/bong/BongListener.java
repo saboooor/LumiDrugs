@@ -24,7 +24,9 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.Interaction;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -66,9 +68,11 @@ public class BongListener implements Listener {
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::cleanupUnsupportedBongs, 20L, 20L);
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onPlace(PlayerInteractEvent event) {
         if (!BongConfigLoader.isEnabled()) return;
+        if (event.useItemInHand() == Event.Result.DENY
+                || (event.getClickedBlock() != null && event.useInteractedBlock() == Event.Result.DENY)) return;
         if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()) return;
 
         ItemStack handItem = event.getPlayer().getInventory().getItemInMainHand();
@@ -105,7 +109,7 @@ public class BongListener implements Listener {
         event.getPlayer().playSound(anchor, Sound.BLOCK_GLASS_PLACE, 1.0f, 1.0f);
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onUse(PlayerInteractEntityEvent event) {
         if (!BongConfigLoader.isEnabled()) return;
 
@@ -174,7 +178,7 @@ public class BongListener implements Listener {
         player.sendMessage("§2You take a bong hit. §7(Strain: §a" + strainName + "§7)");
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onPunch(EntityDamageByEntityEvent event) {
         if (!BongConfigLoader.isEnabled()) return;
         if (!(event.getDamager() instanceof Player player)) return;

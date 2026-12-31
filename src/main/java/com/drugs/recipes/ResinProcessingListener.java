@@ -1,6 +1,7 @@
 package com.drugs.recipes;
 
 import org.bukkit.Material;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -12,7 +13,8 @@ import org.bukkit.inventory.EquipmentSlot;
 public final class ResinProcessingListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void process(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND || event.getAction() != Action.RIGHT_CLICK_BLOCK
+        if (event.useItemInHand() == Event.Result.DENY || event.getHand() != EquipmentSlot.HAND
+                || event.getAction() != Action.RIGHT_CLICK_BLOCK
                 || event.getClickedBlock() == null) return;
         Material station = event.getClickedBlock().getType();
         if (station != Material.CAULDRON && station != Material.WATER_CAULDRON) return;

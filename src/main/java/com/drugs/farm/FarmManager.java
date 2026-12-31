@@ -12,16 +12,20 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 public class FarmManager {
     private final Map<String, Farm> farmsById = new ConcurrentHashMap<>();
     private final Map<String, String> farmByController = new ConcurrentHashMap<>();
     private final Map<UUID, String> farmByVillager = new ConcurrentHashMap<>();
-    private final java.util.Set<String> packed = ConcurrentHashMap.newKeySet();
+    private final Set<String> packed = ConcurrentHashMap.newKeySet();
     private final File file;
     private boolean loadFailed;
 
@@ -29,42 +33,55 @@ public class FarmManager {
         this.file = new File(dataFolder, "farms.yml");
     }
 
+    /** Returns null if the position is already occupied or placement could not be saved. */
     public Farm createFarm(Location controller) {
-        String id = UUID.randomUUID().toString().substring(0, 8);
+        String id;
+        do {
+            id = UUID.randomUUID().toString().substring(0, 8);
+        } while (farmsById.containsKey(id));
         Farm farm = new Farm(id, controller);
-        farmsById.put(id, farm);
-        farmByController.put(farm.controllerKey(), id);
-        return farm;
+        return restoreFarm(farm) ? farm : null;
     }
 
     public void packFarm(Farm farm) {
-        farmByController.remove(farm.controllerKey());
-        packed.add(farm.getFarmId());
-        save();
+        tryPackFarm(farm);
+    }
+
+    boolean tryPackFarm(Farm farm) {
+        String id = farm.getFarmId();
+        if (farmsById.get(id) != farm || !id.equals(farmByController.get(farm.controllerKey()))) return false;
+        if (!writeSnapshot(new FarmState(farm, true, farm.getAssignedVillagers()))) return false;
+        farmByController.remove(farm.controllerKey(), id);
+        packed.add(id);
+        return true;
     }
 
     public boolean restoreFarm(Farm farm) {
         String id = farm.getFarmId();
-        if (farmsById.containsKey(id) && !packed.contains(id)) return false;
         Farm old = farmsById.get(id);
-        if (old != null) {
-            for (UUID worker : old.getAssignedVillagers()) farmByVillager.remove(worker, id);
-            // Assignments may have changed while the controller was packed.
-            farm.getAssignedVillagers().retainAll(old.getAssignedVillagers());
-        }
-        farm.getAssignedVillagers().removeIf(worker -> farmByVillager.containsKey(worker)
+        String controller = farm.controllerKey();
+        if (controller == null || farmByController.containsKey(controller) || (old != null && !packed.contains(id))) return false;
+        // The item predates any contracts redeemed or transferred while packed.
+        var workers = new HashSet<>((old == null ? farm : old).getAssignedVillagers());
+        workers.removeIf(worker -> farmByVillager.containsKey(worker)
                 && !id.equals(farmByVillager.get(worker)));
         // Placement deliberately drops links to workers that cannot currently be found.
-        farm.getAssignedVillagers().removeIf(worker -> {
+        workers.removeIf(worker -> {
             Entity entity = Bukkit.getEntity(worker);
             return !(entity instanceof Villager villager) || !villager.isValid() || villager.isDead();
         });
+        if (!writeSnapshot(new FarmState(farm, false, workers))) return false;
+
+        if (old != null) {
+            for (UUID worker : old.getAssignedVillagers()) farmByVillager.remove(worker, id);
+        }
+        farm.getAssignedVillagers().clear();
+        farm.getAssignedVillagers().addAll(workers);
         farmsById.put(id, farm);
         packed.remove(id);
-        farmByController.put(farm.controllerKey(), id);
+        farmByController.put(controller, id);
         for (UUID worker : farm.getAssignedVillagers()) farmByVillager.put(worker, id);
         refreshVillagerPersistence(farm);
-        save();
         return true;
     }
 
@@ -87,23 +104,29 @@ public class FarmManager {
     }
 
     public boolean assignVillager(Farm farm, UUID villagerId) {
-        if (farm.getAssignedVillagers().size() >= Farm.MAX_WORKERS && !farm.getAssignedVillagers().contains(villagerId)) {
-            return false;
-        }
-
+        if (farmsById.get(farm.getFarmId()) != farm || farm.getAssignedVillagers().size() >= Farm.MAX_WORKERS
+                || farm.getAssignedVillagers().contains(villagerId)) return false;
+        var workers = new HashSet<>(farm.getAssignedVillagers());
+        workers.add(villagerId);
+        var destination = new FarmState(farm, packed.contains(farm.getFarmId()), workers);
         Farm existing = getByVillager(villagerId);
+        // Save both sides of a transfer before changing the worker or charging the contract.
         if (existing != null && existing != farm) {
+            var remaining = new HashSet<>(existing.getAssignedVillagers());
+            remaining.remove(villagerId);
+            var source = new FarmState(existing, packed.contains(existing.getFarmId()), remaining);
+            if (!writeSnapshot(source, destination)) return false;
             existing.getAssignedVillagers().remove(villagerId);
-        }
+        } else if (!writeSnapshot(destination)) return false;
+        farm.getAssignedVillagers().add(villagerId);
         farmByVillager.put(villagerId, farm.getFarmId());
-        boolean assigned = farm.getAssignedVillagers().add(villagerId);
         Entity entity = Bukkit.getEntity(villagerId);
         if (entity instanceof Villager villager && villager.isValid() && !villager.isDead()) {
             villager.setProfession(Villager.Profession.FARMER);
             villager.setPersistent(true);
             villager.setRemoveWhenFarAway(false);
         }
-        return assigned;
+        return true;
     }
 
     public void unassignVillager(UUID villagerId) {
@@ -112,9 +135,7 @@ public class FarmManager {
             return;
         }
         Farm farm = farmsById.get(farmId);
-        if (farm != null) {
-            farm.getAssignedVillagers().remove(villagerId);
-        }
+        if (farm != null && farm.getAssignedVillagers().remove(villagerId)) save();
     }
 
     public int pruneInvalidVillagers(Farm farm) {
@@ -165,16 +186,18 @@ public class FarmManager {
     }
 
     public void save() {
-        if (loadFailed) return;
-        YamlConfiguration yaml = new YamlConfiguration();
-        for (Farm farm : farmsById.values()) {
+        writeSnapshot();
+    }
+
+    private record FarmState(Farm farm, boolean packed, Set<UUID> workers) {
+        void writeTo(YamlConfiguration yaml) {
             String base = "farms." + farm.getFarmId();
             yaml.set(base + ".controller", farm.controllerKey());
             yaml.set(base + ".world", farm.getWorldId() == null ? null : farm.getWorldId().toString());
             yaml.set(base + ".output-chest", farm.outputChestKey());
             yaml.set(base + ".enabled", farm.isEnabled());
             yaml.set(base + ".drop-overflow-items", farm.shouldDropOverflowItems());
-            yaml.set(base + ".packed", packed.contains(farm.getFarmId()));
+            yaml.set(base + ".packed", packed);
             yaml.set(base + ".region-defined", farm.hasRegion());
             yaml.set(base + ".region.minX", farm.getMinX());
             yaml.set(base + ".region.minY", farm.getMinY());
@@ -182,17 +205,28 @@ public class FarmManager {
             yaml.set(base + ".region.maxX", farm.getMaxX());
             yaml.set(base + ".region.maxY", farm.getMaxY());
             yaml.set(base + ".region.maxZ", farm.getMaxZ());
-            List<String> villagers = new ArrayList<>();
-            for (UUID id : farm.getAssignedVillagers()) {
-                villagers.add(id.toString());
-            }
-            yaml.set(base + ".villagers", villagers);
+            yaml.set(base + ".villagers", workers.stream().map(UUID::toString).toList());
         }
+    }
 
+    // Stage item-backed changes in the YAML only. Publish the live indexes after a successful write.
+    private boolean writeSnapshot(FarmState... changes) {
+        if (loadFailed) return false;
         try {
+            YamlConfiguration yaml = new YamlConfiguration();
+            var pending = new HashMap<String, FarmState>();
+            for (FarmState change : changes) pending.put(change.farm().getFarmId(), change);
+            for (Farm farm : farmsById.values()) {
+                var state = pending.remove(farm.getFarmId());
+                if (state == null) state = new FarmState(farm, packed.contains(farm.getFarmId()), farm.getAssignedVillagers());
+                state.writeTo(yaml);
+            }
+            for (FarmState created : pending.values()) created.writeTo(yaml);
             YamlFileLoader.saveData(file.toPath(), yaml);
-        } catch (IOException e) {
-            Bukkit.getLogger().warning("[LumiDrugs] Failed to save farms: " + e.getMessage());
+            return true;
+        } catch (IOException | RuntimeException e) {
+            Bukkit.getLogger().log(Level.WARNING, "[LumiDrugs] Failed to save farms", e);
+            return false;
         }
     }
 

@@ -46,10 +46,12 @@ import com.drugs.tolerance.ToleranceTracker;
 import com.drugs.ui.BedrockForms;
 import com.drugs.ui.DialogView;
 import com.drugs.ui.DrugMenuListener;
+import com.drugs.ui.MenuInventory;
 
 import org.bukkit.NamespacedKey;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 import com.drugs.farm.FarmControllerListener;
@@ -255,6 +257,7 @@ public class DrugsV2 extends JavaPlugin {
     @Override
     public void onDisable() {
         if (startup != null) startup.cancel();
+        savePhase("closing catalog inventories", this::closeMenus);
         if (farmWorkerTask != null) {
             savePhase("stopping farm workers", farmWorkerTask::cancel);
             farmWorkerTask = null;
@@ -282,6 +285,20 @@ public class DrugsV2 extends JavaPlugin {
         if (farmsLoaded) savePhase("saving farms", farmManager::save);
         if (addictionLoaded) savePhase("saving addiction data", AddictionManager::shutdown);
         getLogger().info("LumiDrugs disabled.");
+    }
+
+    private void closeMenus() {
+        // After unload there are no click or drag handlers protecting the display items.
+        for (var player : List.copyOf(getServer().getOnlinePlayers())) {
+            try {
+                var top = player.getOpenInventory().getTopInventory();
+                if (!(top.getHolder(false) instanceof MenuInventory)) continue;
+                top.clear();
+                player.closeInventory(InventoryCloseEvent.Reason.PLUGIN);
+            } catch (RuntimeException failure) {
+                getLogger().log(Level.WARNING, "Could not close a LumiDrugs menu for " + player.getUniqueId(), failure);
+            }
+        }
     }
 
     private void savePhase(String name, Runnable action) {

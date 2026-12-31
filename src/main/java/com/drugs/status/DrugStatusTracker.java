@@ -157,7 +157,7 @@ public final class DrugStatusTracker implements Listener {
         player.getPersistentDataContainer().remove(key(event.getOldEffect().getType()));
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
         var data = event.getEntity().getPersistentDataContainer();
         for (NamespacedKey key : data.getKeys()) {

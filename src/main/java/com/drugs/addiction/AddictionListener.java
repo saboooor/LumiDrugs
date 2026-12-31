@@ -3,6 +3,7 @@ package com.drugs.addiction;
 import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -14,9 +15,10 @@ import org.bukkit.inventory.ItemStack;
 
 public class AddictionListener implements Listener {
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onCureUse(PlayerInteractEvent event) {
-        if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()) return;
+        if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()
+                || event.useItemInHand() == Event.Result.DENY) return;
 
         Player player = event.getPlayer();
         ItemStack item = player.getInventory().getItemInMainHand();
@@ -42,7 +44,7 @@ public class AddictionListener implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onSleepCure(PlayerBedEnterEvent event) {
         if (event.getBedEnterResult() != PlayerBedEnterEvent.BedEnterResult.OK) return;
 
@@ -54,13 +56,13 @@ public class AddictionListener implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onMilkConsume(PlayerItemConsumeEvent event) {
         if (event.getItem().getType() != Material.MILK_BUCKET) return;
         AddictionManager.handleMilkConsumed(event.getPlayer());
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onEnchantedGoldenAppleConsume(PlayerItemConsumeEvent event) {
         if (event.isCancelled() || event.getItem().getType() != Material.ENCHANTED_GOLDEN_APPLE) return;
         if (AddictionManager.resetAllAddictions(event.getPlayer())) {

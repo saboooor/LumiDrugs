@@ -12,6 +12,7 @@ import org.bukkit.block.Block;
 import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Item;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
@@ -54,7 +55,7 @@ public class CannabisPlantListener implements Listener {
     // Ferns need an explicit planting interaction to work reliably on farmland.
     @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST, ignoreCancelled = true)
     public void plantOnFarmland(org.bukkit.event.player.PlayerInteractEvent event) {
-        if (event.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK
+        if (event.useItemInHand() == Event.Result.DENY || event.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK
                 || event.getClickedBlock() == null || !isCannabisItem(event.getItem())) return;
         Block soil = event.getClickedBlock();
         if (soil.getType() != Material.FARMLAND || event.getBlockFace() != org.bukkit.block.BlockFace.UP) return;
@@ -81,7 +82,7 @@ public class CannabisPlantListener implements Listener {
 
     @EventHandler(priority = org.bukkit.event.EventPriority.MONITOR, ignoreCancelled = true)
     public void onPlace(BlockPlaceEvent event) {
-        if (event.getItemInHand().getType() == Material.FERN
+        if (event.canBuild() && event.getItemInHand().getType() == Material.FERN
                 && applyPlacedCannabis(event.getBlockPlaced(), event.getItemInHand())) {
             growing.trackCannabis(event.getBlockPlaced());
             java.util.Map<String, Object> context = AchievementManager.createContext();

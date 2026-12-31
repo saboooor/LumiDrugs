@@ -1,6 +1,7 @@
 package com.drugs.recipes;
 
 import org.bukkit.Material;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -23,7 +24,7 @@ public final class FlavorInfusionListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void infuse(PlayerInteractEvent event) {
-        if (!isInfusionGesture(event)) return;
+        if (event.useItemInHand() == Event.Result.DENY || !isInfusionGesture(event)) return;
         var player = event.getPlayer();
         var inventory = player.getInventory();
         var product = inventory.getItemInMainHand();

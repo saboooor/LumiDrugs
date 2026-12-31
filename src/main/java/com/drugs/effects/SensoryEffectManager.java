@@ -1046,7 +1046,7 @@ public class SensoryEffectManager implements Listener {
         cleanupPlayer(event.getPlayer().getUniqueId());
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onDeath(PlayerDeathEvent event) {
         cleanupPlayer(event.getEntity().getUniqueId());
     }

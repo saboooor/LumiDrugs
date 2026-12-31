@@ -98,6 +98,11 @@ class FlavorInfusionListenerTest {
             flavors.when(() -> FlavorVariants.matchingFlavor(product, ingredient)).thenReturn(flavor);
             flavors.when(() -> FlavorVariants.apply(product, flavor)).thenReturn(result);
             var listener = new FlavorInfusionListener();
+            when(event.useItemInHand()).thenReturn(org.bukkit.event.Event.Result.DENY);
+            listener.infuse(event);
+            verifyNoInteractions(inventory);
+            verify(event, never()).setCancelled(true);
+            when(event.useItemInHand()).thenReturn(org.bukkit.event.Event.Result.DEFAULT);
             listener.infuse(event);
             verify(event).setCancelled(true);
             verify(remainder).setAmount(count - 1);

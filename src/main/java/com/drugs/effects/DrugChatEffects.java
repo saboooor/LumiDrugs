@@ -106,7 +106,8 @@ public final class DrugChatEffects implements Listener {
         remove(player.getUniqueId(), event.getOldEffect().getType().getKey().toString());
     }
 
-    @EventHandler public void onDeath(PlayerDeathEvent event) { ACTIVE.remove(event.getEntity().getUniqueId()); }
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onDeath(PlayerDeathEvent event) { ACTIVE.remove(event.getEntity().getUniqueId()); }
     @EventHandler public void onQuit(PlayerQuitEvent event) { ACTIVE.remove(event.getPlayer().getUniqueId()); }
     public static void cleanupAll() { ACTIVE.clear(); }
 }

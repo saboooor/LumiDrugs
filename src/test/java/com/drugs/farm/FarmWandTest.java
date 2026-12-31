@@ -66,6 +66,26 @@ class FarmWandTest {
         verify(wand, never()).setAmount(anyInt());
     }
 
+    @Test void deniedSecondClickKeepsTheWandAndFirstCorner() {
+        click("one", world, Action.LEFT_CLICK_BLOCK, 1);
+        var block = mock(Block.class);
+        when(block.getWorld()).thenReturn(world);
+        when(block.getLocation()).thenReturn(new Location(world, 4, 64, 1));
+        var denied = new PlayerInteractEvent(player, Action.RIGHT_CLICK_BLOCK, wand, block,
+                org.bukkit.block.BlockFace.UP, EquipmentSlot.OFF_HAND);
+        denied.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+        try (var items = mockStatic(FarmItems.class)) {
+            items.when(() -> FarmItems.parseFarmId(wand, FarmItems.ITEM_TYPE_AREA_WAND)).thenReturn("one");
+            listener.onWandInteract(denied);
+        }
+        assertFalse(farm.hasRegion());
+        verify(wand, never()).setAmount(anyInt());
+        click("one", world, Action.RIGHT_CLICK_BLOCK, 2);
+        assertEquals(1, farm.getMinX());
+        assertEquals(2, farm.getMaxX());
+        verify(wand).setAmount(2);
+    }
+
     @Test void quitClearsTheCornerAndOversizeSelectionKeepsTheWand() {
         click("one", world, Action.LEFT_CLICK_BLOCK, 0);
         var quit = mock(PlayerQuitEvent.class);

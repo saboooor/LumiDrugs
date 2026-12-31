@@ -13,7 +13,9 @@ import net.md_5.bungee.api.chat.TextComponent;
 import org.bukkit.ChatColor;
 import org.bukkit.GameMode;
 import org.bukkit.entity.Player;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -27,11 +29,11 @@ public class DrugUseListener implements Listener {
     // Track drug use count per player
     private static final Map<String, Integer> drugUseCount = new HashMap<>();
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onDrugUse(PlayerInteractEvent event) {
-        // Only handle right-click interactions for drug use
+        // Air clicks normally deny the block interaction. Check the item decision independently.
         EquipmentSlot hand = event.getHand();
-        if (hand == null || !event.getAction().isRightClick()) return;
+        if (hand == null || !event.getAction().isRightClick() || event.useItemInHand() == Event.Result.DENY) return;
 
         if (com.drugs.recipes.FlavorInfusionListener.isInfusionInteraction(event)) return;
 

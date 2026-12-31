@@ -392,7 +392,8 @@ public final class DrugGrowing implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void plant(PlayerInteractEvent event) {
-        if (event.getAction() != org.bukkit.event.block.Action.RIGHT_CLICK_BLOCK || event.getItem() == null) return;
+        if (event.useItemInHand() == Event.Result.DENY || event.getAction() != Action.RIGHT_CLICK_BLOCK
+                || event.getItem() == null || event.getClickedBlock() == null) return;
         String type = DrugItemMetadata.getItemType(event.getItem().getItemMeta());
         if (type == null || !type.startsWith("seed_") || !crops.containsKey(type.substring(5))) return;
         event.setCancelled(true);
@@ -488,7 +489,7 @@ public final class DrugGrowing implements Listener {
     }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void replaced(BlockPlaceEvent event) {
-        forget(event.getBlockPlaced());
+        if (event.canBuild()) forget(event.getBlockPlaced());
     }
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void exploded(org.bukkit.event.entity.EntityExplodeEvent event) {

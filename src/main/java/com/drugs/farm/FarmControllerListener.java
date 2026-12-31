@@ -13,7 +13,9 @@ import org.bukkit.Material;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Villager;
+import org.bukkit.event.Event;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
@@ -56,8 +58,9 @@ public class FarmControllerListener implements Listener {
         }
     }
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onControllerPlace(BlockPlaceEvent event) {
+        if (!event.canBuild()) return;
         ItemStack item = event.getItemInHand();
         if (item == null || !item.hasItemMeta()) {
             return;
@@ -76,17 +79,17 @@ public class FarmControllerListener implements Listener {
             return;
         }
         if (farm == null) farm = manager.createFarm(event.getBlockPlaced().getLocation());
-        else if (!manager.restoreFarm(farm)) {
+        else if (!manager.restoreFarm(farm)) farm = null;
+        if (farm == null) {
             event.setCancelled(true);
-            event.getPlayer().sendMessage(ChatColor.RED + "This farm controller is already placed.");
+            event.getPlayer().sendMessage(ChatColor.RED + "This farm controller is already placed or could not be saved.");
             return;
         }
-        manager.save();
         event.getPlayer().sendMessage(ChatColor.GREEN + "Farm controller created (ID " + farm.getFarmId() + ").");
         AchievementManager.processTrigger(event.getPlayer(), "place_farm_controller");
     }
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onControllerBreak(BlockBreakEvent event) {
         Farm farm = manager.getByController(event.getBlock().getLocation());
         if (farm == null) {
@@ -94,20 +97,24 @@ public class FarmControllerListener implements Listener {
         }
 
         ItemStack saved = FarmItems.createControllerItem(farm);
-        manager.packFarm(farm);
+        if (!manager.tryPackFarm(farm)) {
+            event.setCancelled(true);
+            event.getPlayer().sendMessage(ChatColor.RED + "Could not save the farm. The controller was left in place.");
+            return;
+        }
         event.getBlock().getWorld().dropItemNaturally(event.getBlock().getLocation(), saved);
         event.setDropItems(false);
         event.getPlayer().sendMessage(ChatColor.RED + "Farm controller packed. Place it again to restore its area and workers.");
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onVillagerDeath(EntityDeathEvent event) {
         if (event.getEntity() instanceof Villager villager) {
             manager.unassignVillager(villager.getUniqueId());
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onInteractController(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND
                 || FarmItems.parseFarmId(event.getItem(), FarmItems.ITEM_TYPE_AREA_WAND) != null) return;
@@ -208,7 +215,7 @@ public class FarmControllerListener implements Listener {
         }
     }
 
-    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST, ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onSelectChest(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND || event.getAction() != Action.RIGHT_CLICK_BLOCK
                 || event.getClickedBlock() == null) return;
@@ -234,8 +241,9 @@ public class FarmControllerListener implements Listener {
         event.getPlayer().sendMessage(ChatColor.GREEN + "Farm output chest set.");
     }
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onWandInteract(PlayerInteractEvent event) {
+        if (event.useItemInHand() == Event.Result.DENY) return;
         Action action = event.getAction();
         if ((action != Action.LEFT_CLICK_BLOCK && action != Action.RIGHT_CLICK_BLOCK)
                 || event.getClickedBlock() == null || event.getHand() == null) return;
@@ -273,7 +281,7 @@ public class FarmControllerListener implements Listener {
         player.sendMessage(ChatColor.GREEN + "Farm area updated.");
     }
 
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onVillagerContract(PlayerInteractEntityEvent event) {
         if (event.getHand() != EquipmentSlot.HAND) return;
         Entity clicked = event.getRightClicked();
@@ -300,14 +308,15 @@ public class FarmControllerListener implements Listener {
         }
         manager.pruneInvalidVillagers(farm);
         if (!manager.assignVillager(farm, villager.getUniqueId())) {
-            event.getPlayer().sendMessage(ChatColor.RED + "This farm already has the max of 5 villagers.");
+            event.getPlayer().sendMessage(ChatColor.RED + (farm.getAssignedVillagers().size() >= Farm.MAX_WORKERS
+                    ? "This farm already has the max of 5 villagers."
+                    : "Could not save the assignment. You kept your contract. Please try again later."));
             return;
         }
 
         decrementHeld(event.getPlayer(), EquipmentSlot.HAND);
         event.getPlayer().sendMessage(ChatColor.LIGHT_PURPLE + "Villager assigned to farm " + farm.getFarmId() + ".");
         AchievementManager.processTrigger(event.getPlayer(), "assign_farm_worker");
-        event.setCancelled(true);
     }
 
     private void openControllerDialog(Player player, Farm farm) {
