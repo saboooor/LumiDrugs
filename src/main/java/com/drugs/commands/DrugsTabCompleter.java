@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 
 public class DrugsTabCompleter implements TabCompleter {
 
@@ -104,8 +105,9 @@ public class DrugsTabCompleter implements TabCompleter {
 
     private List<String> partialMatch(String input, List<String> options) {
         List<String> result = new ArrayList<>();
+        String prefix = input.toLowerCase(Locale.ROOT);
         for (String option : options) {
-            if (option.toLowerCase().startsWith(input.toLowerCase())) {
+            if (option.toLowerCase(Locale.ROOT).startsWith(prefix)) {
                 result.add(option);
             }
         }

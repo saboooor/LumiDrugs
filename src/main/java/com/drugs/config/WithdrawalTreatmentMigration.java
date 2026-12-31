@@ -18,8 +18,7 @@ final class WithdrawalTreatmentMigration {
             try (InputStream stream = plugin.getResource("drugs/" + family + ".yml")) {
                 if (stream == null) continue;
                 var defaults = YamlConfiguration.loadConfiguration(new InputStreamReader(stream, StandardCharsets.UTF_8));
-                var current = new YamlConfiguration();
-                current.load(file);
+                var current = YamlFileLoader.read(file.toPath());
                 String before = current.saveToString();
                 if (family.equals("opioids")) {
                     if (current.isConfigurationSection("cures.suboxone")) {
@@ -46,7 +45,7 @@ final class WithdrawalTreatmentMigration {
                 if (!before.equals(current.saveToString())) {
                     var backup = file.toPath().resolveSibling(file.getName() + ".before-treatments.bak");
                     if (!Files.exists(backup)) Files.copy(file.toPath(), backup);
-                    current.save(file);
+                    YamlFileLoader.saveData(file.toPath(), current);
                 }
             } catch (IOException | org.bukkit.configuration.InvalidConfigurationException exception) {
                 throw new IllegalArgumentException("Cannot update withdrawal treatments in " + file, exception);

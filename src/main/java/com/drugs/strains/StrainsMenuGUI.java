@@ -1,9 +1,9 @@
 package com.drugs.strains;
 
 import com.drugs.items.DrugItemMetadata;
+import com.drugs.ui.MenuInventory;
 import com.drugs.ui.MenuUtils;
 
-import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
@@ -16,6 +16,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -27,9 +28,9 @@ public final class StrainsMenuGUI {
     private static final List<String> RARITY_ORDER = List.of("common", "uncommon", "rare", "legendary");
     private static final int GUI_SIZE = 54;
     private static final int ITEMS_PER_PAGE = 45;
-    private static final int PREVIOUS_SLOT = 45;
+    static final int PREVIOUS_SLOT = 45;
     private static final int INFO_SLOT = 49;
-    private static final int NEXT_SLOT = 53;
+    static final int NEXT_SLOT = 53;
 
     private StrainsMenuGUI() {
     }
@@ -41,7 +42,7 @@ public final class StrainsMenuGUI {
     public static void open(Player player, int requestedPage) {
         List<StrainsPage> allPages = buildPages(StrainConfigLoader.getAllStrains());
         if (allPages.isEmpty()) {
-            Inventory emptyGui = Bukkit.createInventory(null, GUI_SIZE, TITLE_PREFIX);
+            Inventory emptyGui = MenuInventory.create(new MenuInventory.Strains(0), GUI_SIZE, TITLE_PREFIX);
             emptyGui.setItem(INFO_SLOT, MenuUtils.createButtonItem("&cNo strains configured", Material.BARRIER));
             player.openInventory(emptyGui);
             return;
@@ -51,7 +52,7 @@ public final class StrainsMenuGUI {
         StrainsPage current = allPages.get(page);
         String title = TITLE_PREFIX + ChatColor.GRAY + " - " + ChatColor.YELLOW + capitalize(current.rarity)
                 + ChatColor.GRAY + " (Page " + current.rarityPage + "/" + current.rarityTotalPages + ")";
-        Inventory gui = Bukkit.createInventory(null, GUI_SIZE, title);
+        Inventory gui = MenuInventory.create(new MenuInventory.Strains(page), GUI_SIZE, title);
 
         for (int i = 0; i < current.strains.size(); i++) {
             gui.setItem(i, createStrainItem(current.strains.get(i)));
@@ -115,7 +116,7 @@ public final class StrainsMenuGUI {
 
     private static String normalizeRarity(String rarity) {
         if (rarity == null) return "common";
-        String lowered = rarity.toLowerCase();
+        String lowered = rarity.toLowerCase(Locale.ROOT);
         if (RARITY_ORDER.contains(lowered)) {
             return lowered;
         }
@@ -149,7 +150,7 @@ public final class StrainsMenuGUI {
 
 
     private static String formatEffect(org.bukkit.potion.PotionEffect effect) {
-        String raw = effect.getType().getName().toLowerCase().replace('_', ' ');
+        String raw = effect.getType().getName().toLowerCase(Locale.ROOT).replace('_', ' ');
         String title = Character.toUpperCase(raw.charAt(0)) + raw.substring(1);
         int seconds = Math.max(1, effect.getDuration() / 20);
         return title + " " + (effect.getAmplifier() + 1) + " (" + seconds + "s)";
@@ -157,7 +158,7 @@ public final class StrainsMenuGUI {
 
     private static String capitalize(String value) {
         if (value == null || value.isEmpty()) return "Unknown";
-        return Character.toUpperCase(value.charAt(0)) + value.substring(1).toLowerCase();
+        return Character.toUpperCase(value.charAt(0)) + value.substring(1).toLowerCase(Locale.ROOT);
     }
 
     private record StrainsPage(String rarity, int rarityPage, int rarityTotalPages, List<StrainProfile> strains) {

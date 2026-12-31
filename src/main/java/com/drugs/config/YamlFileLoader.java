@@ -7,23 +7,65 @@ import org.bukkit.plugin.Plugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFileAttributeView;
 
-/**
- * Utility for loading external YAML config files like a family file’s recipe section
- */
+/** YAML configuration and saved data files. */
 public class YamlFileLoader {
 
     /** Only a missing save is empty. A failed read must abort startup before autosaves begin. */
     public static YamlConfiguration loadData(File file) {
-        var yaml = new YamlConfiguration();
-        if (Files.notExists(file.toPath())) return yaml;
-        // Bukkit's File overload silently replaces malformed UTF-8 before parsing.
-        try (var reader = Files.newBufferedReader(file.toPath())) {
-            yaml.load(reader);
-            return yaml;
+        try {
+            return readData(file.toPath());
         } catch (IOException | InvalidConfigurationException ex) {
             throw new IllegalStateException("Cannot load saved data from " + file + ": " + ex.getMessage(), ex);
+        }
+    }
+
+    /** Preserve the checked exceptions for callers that handle their own recovery. */
+    public static YamlConfiguration readData(Path file) throws IOException, InvalidConfigurationException {
+        // A dangling link or an inaccessible save is not a new data file.
+        if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS)) return new YamlConfiguration();
+        return read(file);
+    }
+
+    public static YamlConfiguration read(Path file) throws IOException, InvalidConfigurationException {
+        // Bukkit's File overload silently replaces malformed UTF-8 before parsing.
+        if (!Files.isRegularFile(file)) throw new IOException("Expected a readable file at " + file);
+        var yaml = new YamlConfiguration();
+        try (var reader = Files.newBufferedReader(file)) {
+            yaml.load(reader);
+        }
+        return yaml;
+    }
+
+    /** Finish writing a sibling file before replacing the last complete snapshot. */
+    public static void saveData(Path file, FileConfiguration data) throws IOException {
+        // Keep links used by server operators and stage on the destination's filesystem.
+        Path target = Files.isSymbolicLink(file) ? file.toRealPath() : file.toAbsolutePath();
+        Path directory = target.getParent();
+        Files.createDirectories(directory);
+        boolean replacing = !Files.notExists(target, LinkOption.NOFOLLOW_LINKS);
+        if (replacing && (!Files.isRegularFile(target) || !Files.isWritable(target))) {
+            throw new IOException("Expected a writable file at " + target);
+        }
+        Path staged = Files.createTempFile(directory, ".lumidrugs-", ".tmp");
+        try {
+            Files.writeString(staged, data.saveToString());
+            if (replacing && Files.getFileAttributeView(target, PosixFileAttributeView.class) != null) {
+                Files.setPosixFilePermissions(staged, Files.getPosixFilePermissions(target));
+            }
+            try {
+                Files.move(staged, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(staged, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(staged);
         }
     }
 

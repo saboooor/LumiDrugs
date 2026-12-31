@@ -48,6 +48,12 @@ Compared to a basic consumable-effects plugin, this version includes:
 
 Plugin enable initializes one phase per server tick; commands show an initializing message until services are ready. Console logs name startup/shutdown phases and warn when a phase exceeds 50 ms. PlugMan still performs synchronous plugin unloading, class loading and final data saves, so a hot reload may pause ticks; use these timing logs and a watchdog thread dump to identify any remaining long pause.
 
+### Backups and recovery
+
+Stop the server before copying or restoring the plugin data folder. Keep the matching world data and quest files with your backup. Save files use UTF-8. If the console reports an unreadable file, keep the original, repair it or restore a known good copy, then start the server again.
+
+The six gameplay data stores write a complete temporary file beside the destination before replacing it. Filesystems with atomic rename support switch directly from the previous version to the new one. The server account needs write access to the destination directory as well as the file. For a symbolic link, the destination must already exist. Back up the linked file too.
+
 ---
 
 ## How to Use the Plugin (Gameplay + Admin Guide)
@@ -548,11 +554,20 @@ and enforcer deliveries do not count. Partial sales accumulate, and extra items 
 The normal sale prices, purity scaling, and applicable buyer preferences still apply;
 there is no separate contract bonus. Existing stock is allowed.
 
-The supply deadline keeps running while offline. Expiry and abandonment carry no refusal
-penalty and do not undo paid sales. `/drugs journal` shows progress, time remaining, and
-abandon buttons. The journal persists in `production-journal.yml`; it is separate from
-temporary enforcer NPC state. Permission `drugs.quests` defaults to true; supply contracts
-also require `drugs.cartel.sell`.
+The supply deadline keeps running while offline until the last required sale. A paid
+delivery made on time still counts if BeautyQuests confirms completion later. A lesson
+also remembers that the final item was observed. The journal shows when confirmation
+is pending. Expiry and abandonment carry no refusal penalty and do not undo paid sales.
+Use `/drugs journal` to check progress or abandon a quest. Permission `drugs.quests`
+defaults to true. Supply contracts also require `drugs.cartel.sell`.
+
+The plugin saves progress in `production-journal.yml` separately from temporary NPC
+state. New quests wait for a successful save. If a later save fails, the running server
+keeps progress in memory and retries every five seconds, including after a player
+disconnects. Resolve storage errors before restarting to avoid losing unsaved changes.
+If a single entry needs repair, the console identifies the affected player and quest.
+The other quest stays usable. Stop the server and back up the file before correcting
+the entry, then restart to reload it.
 
 LumiDrugs registers the `lumidrugs-production-learning` and `lumidrugs-supply-contract`
 stage types before BeautyQuests loads its saved quests. It automatically creates

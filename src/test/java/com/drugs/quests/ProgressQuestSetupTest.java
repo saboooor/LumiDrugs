@@ -23,4 +23,14 @@ class ProgressQuestSetupTest {
         Files.writeString(folder.resolve("learning.yml"), "id: 5\nname: unrelated\n");
         assertThrows(java.io.IOException.class, () -> ProgressQuestSetup.prepare(folder, "learning.yml", "learning-stage", "Learning"));
     }
+
+    @Test void questDiscoveryCountsUppercaseExtensionsAndRejectsUnreadableFiles() throws Exception {
+        Path custom = Files.createDirectories(folder.resolve("custom")).resolve("existing.YML");
+        Files.writeString(custom, "id: 9100\n");
+        assertEquals(9101, ProgressQuestSetup.prepare(folder, "learning.yml", "learning-stage", "Learning"));
+        Files.write(custom, new byte[]{'#', (byte) 0xff});
+        assertThrows(java.io.IOException.class,
+                () -> ProgressQuestSetup.prepare(folder, "supply.yml", "supply-stage", "Supply"));
+        assertTrue(Files.notExists(folder.resolve("supply.yml")));
+    }
 }

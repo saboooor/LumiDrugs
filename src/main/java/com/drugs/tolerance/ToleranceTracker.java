@@ -33,7 +33,7 @@ public class ToleranceTracker {
 
         // Track that they reached max tolerance for Clean Slate later
         if (current + 1 >= max) {
-            cleanSlateProgress.add(uuid + ":" + drugId.toLowerCase());
+            cleanSlateProgress.add(uuid + ":" + drugId.toLowerCase(Locale.ROOT));
         }
 
         // Achievement: I Can Stop Anytime – max tolerance on 3+ drugs
@@ -64,7 +64,7 @@ public class ToleranceTracker {
 
     private static int toleranceLevel(UUID uuid, String drugId) {
         if (uuid == null || drugId == null) return 0;
-        String id = drugId.toLowerCase();
+        String id = drugId.toLowerCase(Locale.ROOT);
         Integer cached = PerformanceOptimizer.getFreshToleranceLevel(uuid, id);
         if (cached != null) return cached;
         return toleranceLevels.getOrDefault(uuid, Collections.emptyMap()).getOrDefault(id, 0);
@@ -81,7 +81,7 @@ public class ToleranceTracker {
         if (level <= 0) return 0;
         long lastUsed = lastUseTimestamps
                 .getOrDefault(player.getUniqueId(), Collections.emptyMap())
-                .getOrDefault(drugId.toLowerCase(), 0L);
+                .getOrDefault(drugId.toLowerCase(Locale.ROOT), 0L);
         int decayMinutes = ToleranceConfigLoader.getDecayMinutes(drugId);
         long decayMillis = decayMinutes * 60_000L;
         if (lastUsed <= 0L) return decayMinutes * 60;
@@ -103,13 +103,13 @@ public class ToleranceTracker {
     private static void setToleranceLevel(Player player, String drugId, int value) {
         UUID uuid = player.getUniqueId();
         toleranceLevels.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>())
-                .put(drugId.toLowerCase(), value);
+                .put(drugId.toLowerCase(Locale.ROOT), value);
     }
 
     private static void updateLastUse(Player player, String drugId) {
         UUID uuid = player.getUniqueId();
         lastUseTimestamps.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>())
-                .put(drugId.toLowerCase(), System.currentTimeMillis());
+                .put(drugId.toLowerCase(Locale.ROOT), System.currentTimeMillis());
     }
 
     public static double getEffectivenessMultiplier(Player player, String drugId) {

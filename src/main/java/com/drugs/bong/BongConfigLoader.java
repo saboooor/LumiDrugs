@@ -8,6 +8,8 @@ import org.bukkit.configuration.file.YamlConfiguration;
 
 import java.io.File;
 
+import java.util.Locale;
+
 public final class BongConfigLoader {
 
     private static boolean enabled = true;
@@ -30,7 +32,7 @@ public final class BongConfigLoader {
         var yaml = YamlConfiguration.loadConfiguration(file).getConfigurationSection("bong");
         if (yaml == null) throw new IllegalArgumentException("config.yml requires a bong section");
         enabled = yaml.getBoolean("enabled", true);
-        baseDrugId = yaml.getString("base-drug-id", "blunt").toLowerCase();
+        baseDrugId = yaml.getString("base-drug-id", "blunt").toLowerCase(Locale.ROOT);
         cooldownMillis = Math.max(0L, yaml.getLong("cooldown-ms", 1500L));
 
         Material configured = Material.matchMaterial(yaml.getString("item.material", "GLASS_BOTTLE"));

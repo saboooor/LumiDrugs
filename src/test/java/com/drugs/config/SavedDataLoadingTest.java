@@ -97,4 +97,28 @@ class SavedDataLoadingTest {
         CannabisPlantRegistry.save();
         assertArrayEquals(bytes, Files.readAllBytes(path));
     }
+
+    @Test void anExistingSnapshotIsNeverTruncatedInPlace() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.getFileStore(folder).supportsFileAttributeView("posix"));
+        var farms = new FarmManager(folder.toFile());
+        var file = Files.writeString(folder.resolve("farms.yml"), "farms: {}\n");
+        var before = Files.createLink(folder.resolve("before.yml"),file);
+        farms.load();
+        farms.save();
+        assertFalse(Files.isSameFile(before,file));
+        assertEquals("farms: {}\n", Files.readString(before));
+        farms.load();
+        assertTrue(farms.getFarms().isEmpty());
+    }
+
+    @Test void aDanglingDataLinkIsNotEquivalentToAnUnusedFilename() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Files.getFileStore(folder).supportsFileAttributeView("posix"));
+        var target = folder.resolve("missing.yml");
+        var link = Files.createSymbolicLink(folder.resolve("farms.yml"),target);
+        var farms = new FarmManager(folder.toFile());
+        assertThrows(IllegalStateException.class,farms::load);
+        farms.save();
+        assertTrue(Files.isSymbolicLink(link));
+        assertTrue(Files.notExists(target));
+    }
 }

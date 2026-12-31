@@ -19,9 +19,6 @@ import org.bukkit.inventory.*;
 import org.bukkit.inventory.meta.ItemMeta;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.Files;
-import java.nio.file.StandardCopyOption;
 import java.util.*;
 
 /** Timed, persistent ingredient crops. All mutations run on the server thread. */
@@ -575,26 +572,11 @@ public final class DrugGrowing implements Listener {
             var yaml = new YamlConfiguration();
             snapshot.forEach((key, plant) -> { yaml.set(key + ".crop", plant.crop()); yaml.set(key + ".elapsed", plant.elapsed()); });
             try {
-                replaceSave(yaml);
+                YamlFileLoader.saveData(file.toPath(), yaml);
             } catch (IOException ex) {
                 if (revision == latestSave) dirty = true;
                 plugin.getLogger().warning("Cannot save ingredient crops: " + ex.getMessage());
             }
-        }
-    }
-
-    private void replaceSave(YamlConfiguration yaml) throws IOException {
-        var target = file.toPath().toAbsolutePath();
-        var temporary = Files.createTempFile(target.getParent(), "ingredient-plants-", ".tmp");
-        try {
-            yaml.save(temporary.toFile());
-            try {
-                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            } catch (AtomicMoveNotSupportedException ex) {
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
-            }
-        } finally {
-            Files.deleteIfExists(temporary);
         }
     }
 }

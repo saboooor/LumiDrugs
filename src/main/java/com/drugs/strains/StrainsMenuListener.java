@@ -1,6 +1,6 @@
 package com.drugs.strains;
 
-import org.bukkit.ChatColor;
+import com.drugs.ui.MenuInventory;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -12,28 +12,17 @@ public class StrainsMenuListener implements Listener {
 
     @EventHandler
     public void onMenuClick(InventoryClickEvent event) {
-        String title = event.getView().getTitle();
-        if (!StrainsMenuGUI.isStrainsMenu(title)) {
-            return;
-        }
+        if (!(event.getInventory().getHolder(false) instanceof MenuInventory menu)
+                || !(menu.page() instanceof MenuInventory.Strains page)) return;
 
         event.setCancelled(true);
-
-        if (!(event.getWhoClicked() instanceof Player player)) {
-            return;
-        }
-
+        if (!(event.getWhoClicked() instanceof Player player)) return;
         ItemStack clicked = event.getCurrentItem();
-        if (clicked == null || clicked.getType() == Material.AIR || clicked.getItemMeta() == null) {
-            return;
-        }
+        if (clicked == null || clicked.getType() != Material.ARROW) return;
 
-        String clickedName = ChatColor.stripColor(clicked.getItemMeta().getDisplayName());
-        int currentPage = StrainsMenuGUI.parseGlobalPage(title);
-        if ("Next Page".equalsIgnoreCase(clickedName)) {
-            StrainsMenuGUI.open(player, currentPage + 1);
-        } else if ("Previous Page".equalsIgnoreCase(clickedName)) {
-            StrainsMenuGUI.open(player, currentPage - 1);
+        switch (event.getRawSlot()) {
+            case StrainsMenuGUI.NEXT_SLOT -> menu.nextTick(player, () -> StrainsMenuGUI.open(player, page.number() + 1));
+            case StrainsMenuGUI.PREVIOUS_SLOT -> menu.nextTick(player, () -> StrainsMenuGUI.open(player, page.number() - 1));
         }
     }
 }

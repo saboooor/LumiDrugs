@@ -15,6 +15,7 @@ import org.bukkit.potion.PotionEffect;
 import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,8 +44,11 @@ public class AddictionManager {
     }
 
     public static void shutdown() {
-        saveData();
-        stopTasks();
+        try {
+            saveData();
+        } finally {
+            stopTasks();
+        }
     }
 
     private static void startHeartbeat(Plugin plugin) {
@@ -198,7 +202,7 @@ public class AddictionManager {
     public static AddictionState getState(Player player, String drugId) {
         if (player == null || player.getUniqueId() == null || drugId == null) return null;
         Map<String, AddictionState> states = addictionData.get(player.getUniqueId());
-        return states == null ? null : states.get(drugId.toLowerCase());
+        return states == null ? null : states.get(drugId.toLowerCase(Locale.ROOT));
     }
 
     public static java.util.Set<String> getTrackedDrugs(Player player) {
@@ -335,7 +339,7 @@ public class AddictionManager {
 
     private static AddictionState getOrCreateState(UUID uuid, String drugId) {
         Map<String, AddictionState> playerData = addictionData.computeIfAbsent(uuid, k -> new ConcurrentHashMap<>());
-        return playerData.computeIfAbsent(drugId.toLowerCase(), key -> new AddictionState(0, 0L, 0L, 0L));
+        return playerData.computeIfAbsent(drugId.toLowerCase(Locale.ROOT), key -> new AddictionState(0, 0L, 0L, 0L));
     }
 
     private static void loadData(File dataFolder) {
@@ -369,7 +373,7 @@ public class AddictionManager {
                 long blockedUntil = drugSection.getLong("withdrawal_blocked_until", 0L);
                 long lastDecay = drugSection.getLong("last_decay", 0L);
 
-                playerMap.put(drugId.toLowerCase(), new AddictionState(points, lastUse, blockedUntil, lastDecay));
+                playerMap.put(drugId.toLowerCase(Locale.ROOT), new AddictionState(points, lastUse, blockedUntil, lastDecay));
             }
 
             addictionData.put(uuid, playerMap);
@@ -395,7 +399,7 @@ public class AddictionManager {
         }
 
         try {
-            config.save(dataFile);
+            YamlFileLoader.saveData(dataFile.toPath(), config);
         } catch (IOException e) {
             Bukkit.getLogger().severe("[LumiDrugs] Failed to save addiction_data.yml: " + e.getMessage());
         }

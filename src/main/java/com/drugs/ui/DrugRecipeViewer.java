@@ -72,11 +72,16 @@ public class DrugRecipeViewer {
         gui.setItem(25, guide);
     }
 
+    private static Inventory recipeInventory(String id) {
+        String label = id.equals("processed_resin") ? "Processed Resin" : id;
+        return MenuInventory.create(new MenuInventory.Recipe(id), 27, "Recipe: " + label);
+    }
+
     public static void openRecipe(Player player, String drugId) {
         String key = "farm-controller".equals(drugId) ? "farm_controller" : drugId;
         var infusion = com.drugs.recipes.FlavorVariants.infusion(drugId);
         if (infusion != null) {
-            Inventory gui = Bukkit.createInventory(null, 27, "Recipe: " + drugId);
+            Inventory gui = recipeInventory(drugId);
             gui.setItem(10, decorateIngredient(infusion.base()));
             gui.setItem(11, decorateIngredient(infusion.ingredient()));
             ItemStack station = new ItemStack(org.bukkit.Material.CAULDRON);
@@ -93,7 +98,7 @@ public class DrugRecipeViewer {
             return;
         }
         if (drugId.equals("processed_resin")) {
-            Inventory gui = Bukkit.createInventory(null, 27, "Recipe: Processed Resin");
+            Inventory gui = recipeInventory(drugId);
             gui.setItem(10, new ItemStack(org.bukkit.Material.RESIN_CLUMP));
             ItemStack station = new ItemStack(org.bukkit.Material.CAULDRON);
             var meta = station.getItemMeta();
@@ -108,7 +113,7 @@ public class DrugRecipeViewer {
         }
         var brewing = com.drugs.recipes.ProductionRecipes.brewingPreview(drugId);
         if (brewing != null) {
-            Inventory gui = Bukkit.createInventory(null, 27, "Recipe: " + drugId);
+            Inventory gui = recipeInventory(drugId);
             gui.setItem(10, decorateIngredient(brewing.base()));
             gui.setItem(11, decorateIngredient(brewing.ingredient()));
             ItemStack stand = new ItemStack(org.bukkit.Material.BREWING_STAND);
@@ -123,7 +128,7 @@ public class DrugRecipeViewer {
         }
         Recipe registered = Bukkit.getRecipe(new NamespacedKey(DrugsV2.getInstance(), key));
         if (registered instanceof CookingRecipe<?> cooking) {
-            Inventory gui = Bukkit.createInventory(null, 27, "Recipe: " + drugId);
+            Inventory gui = recipeInventory(drugId);
             gui.setItem(10, decorateIngredient(cooking.getInputChoice().getItemStack()));
             org.bukkit.Material station = cooking instanceof SmokingRecipe ? org.bukkit.Material.SMOKER
                     : cooking instanceof BlastingRecipe ? org.bukkit.Material.BLAST_FURNACE
@@ -139,7 +144,7 @@ public class DrugRecipeViewer {
             return;
         }
         if (registered instanceof StonecuttingRecipe cutting) {
-            Inventory gui = Bukkit.createInventory(null, 27, "Recipe: " + drugId);
+            Inventory gui = recipeInventory(drugId);
             gui.setItem(10, decorateIngredient(cutting.getInputChoice().getItemStack()));
             gui.setItem(13, new ItemStack(org.bukkit.Material.STONECUTTER));
             gui.setItem(15, cutting.getResult());
@@ -148,7 +153,7 @@ public class DrugRecipeViewer {
             return;
         }
         if (registered instanceof ShapelessRecipe shapeless) {
-            Inventory gui = Bukkit.createInventory(null, 27, "Recipe: " + drugId);
+            Inventory gui = recipeInventory(drugId);
             int index = 0;
             for (RecipeChoice choice : shapeless.getChoiceList()) {
                 gui.setItem(index / 3 * 9 + index % 3 + 1, decorateIngredient(choice.getItemStack()));
@@ -163,7 +168,7 @@ public class DrugRecipeViewer {
             player.sendMessage("§cRecipe not found for: " + drugId);
             return;
         }
-        Inventory gui = Bukkit.createInventory(null, 27, "Recipe: " + drugId);
+        Inventory gui = recipeInventory(drugId);
         Map<Character, RecipeChoice> ingredients = recipe.getChoiceMap();
         String crop = DrugGrowing.requirement(drugId);
         String[] shape = recipe.getShape();

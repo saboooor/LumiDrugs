@@ -12,6 +12,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -60,14 +61,14 @@ public class CustomAchievementLoader {
                 
                 try {
                     String iconStr = section.getString("icon", "GRAY_DYE");
-                    icon = Material.valueOf(iconStr.toUpperCase());
+                    icon = Material.valueOf(iconStr.toUpperCase(Locale.ROOT));
                 } catch (IllegalArgumentException e) {
                     Bukkit.getLogger().warning("[LumiDrugs] Invalid icon material for achievement: " + key);
                 }
                 
                 try {
                     String completedIconStr = section.getString("completed_icon", icon.name());
-                    completedIcon = Material.valueOf(completedIconStr.toUpperCase());
+                    completedIcon = Material.valueOf(completedIconStr.toUpperCase(Locale.ROOT));
                 } catch (IllegalArgumentException e) {
                     Bukkit.getLogger().warning("[LumiDrugs] Invalid completed_icon material for achievement: " + key);
                 }

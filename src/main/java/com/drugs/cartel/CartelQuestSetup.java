@@ -1,5 +1,6 @@
 package com.drugs.cartel;
 
+import com.drugs.config.YamlFileLoader;
 import org.bukkit.configuration.InvalidConfigurationException;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -25,7 +26,7 @@ final class CartelQuestSetup {
         Files.createDirectories(folder);
         Path destination = folder.resolve(FILE_NAME);
         if (Files.exists(destination)) {
-            var saved = read(destination);
+            var saved = YamlFileLoader.read(destination);
             if (!STAGE_TYPE.equals(saved.getString("manager.branches.0.stages.0.stageType"))) {
                 throw new IOException(destination + " does not contain a Cartel delivery stage. Use a custom quest ID or fix this file.");
             }
@@ -39,7 +40,7 @@ final class CartelQuestSetup {
                 saved.set(FOLLOW + ".approach-timeout-seconds", 60);
                 saved.set(FOLLOW + ".status-data", "solicitation");
                 if (!saved.isSet(FOLLOW + ".dialog")) saved.set(FOLLOW + ".dialog", "cartel-enforcer");
-                Files.writeString(destination, saved.saveToString(), StandardCharsets.UTF_8);
+                YamlFileLoader.saveData(destination, saved);
             }
             return existingId;
         }
@@ -49,7 +50,7 @@ final class CartelQuestSetup {
             for (Path path : paths.filter(Files::isRegularFile)
                     .filter(p -> p.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".yml"))
                     .filter(p -> !p.getFileName().toString().contains("backup")).toList()) {
-                used.add(id(read(path), path));
+                used.add(id(YamlFileLoader.read(path), path));
             }
         }
         int id = 9000;
@@ -85,12 +86,6 @@ final class CartelQuestSetup {
         quest.set(FOLLOW + ".teleport-recovery", true);
         quest.set(FOLLOW + ".follow-teleports", true);
         quest.set(FOLLOW + ".cross-world", false);
-    }
-
-    private static YamlConfiguration read(Path file) throws IOException, InvalidConfigurationException {
-        var config = new YamlConfiguration();
-        config.load(file.toFile());
-        return config;
     }
 
     private static int id(YamlConfiguration config, Path file) throws IOException {

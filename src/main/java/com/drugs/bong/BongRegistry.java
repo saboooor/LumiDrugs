@@ -143,7 +143,7 @@ public final class BongRegistry {
             yaml.set(base + ".durability", data.durability);
         }
         try {
-            yaml.save(file);
+            YamlFileLoader.saveData(file.toPath(), yaml);
         } catch (IOException e) {
             Bukkit.getLogger().warning("[LumiDrugs] Failed to save bong registry: " + e.getMessage());
         }

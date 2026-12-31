@@ -55,10 +55,11 @@ dependencies {
     compileOnly 'me.clip:placeholderapi:2.11.5'
 }
 
+def pluginVersion = project.version.toString()
 tasks.named('processResources') {
-    inputs.property('version', project.version)
+    inputs.property('version', pluginVersion)
     filesMatching('plugin.yml') {
-        filter { line -> line.replace('${project.version}', project.version.toString()) }
+        filter { line -> line.replace('${project.version}', pluginVersion) }
     }
 }
 
@@ -69,19 +70,19 @@ tasks.named('shadowJar') {
 tasks.named('assemble') { dependsOn tasks.named('shadowJar') }
 
 // Validate the deployable artifact as well as the compiled classes used by tests.
+def pluginArchive = tasks.named('shadowJar').flatMap { it.archiveFile }
+def pluginClasses = sourceSets.main.output.classesDirs.asFileTree.matching { include '**/*.class' }
 def verifyPluginJar = tasks.register('verifyPluginJar') {
-    dependsOn tasks.named('shadowJar')
-    inputs.file(tasks.named('shadowJar').flatMap { it.archiveFile })
-    inputs.files(sourceSets.main.output.classesDirs)
+    inputs.file(pluginArchive)
+    inputs.files(pluginClasses)
+    inputs.property('version', pluginVersion)
     doLast {
-        def archive = tasks.named('shadowJar').get().archiveFile.get().asFile
+        def archive = pluginArchive.get().asFile
         new java.util.zip.ZipFile(archive).withCloseable { zip ->
             def missing = []
-            sourceSets.main.output.classesDirs.each { directory ->
-                fileTree(directory).matching { include '**/*.class' }.each { compiled ->
-                    def entry = directory.toPath().relativize(compiled.toPath()).toString().replace('\\', '/')
-                    if (zip.getEntry(entry) == null) missing.add(entry)
-                }
+            pluginClasses.visit { compiled ->
+                def entry = compiled.relativePath.pathString
+                if (!compiled.directory && zip.getEntry(entry) == null) missing.add(entry)
             }
             ['prices.yml', 'plugin.yml', 'com/drugs/DrugsV2.class', 'com/drugs/recipes/RecipeUpdates.class',
              'com/drugs/recipes/BrewingRecipes.class', 'com/drugs/recipes/FlavorInfusionListener.class'].each { entry ->
@@ -93,6 +94,10 @@ def verifyPluginJar = tasks.register('verifyPluginJar') {
             }
             if (!bundledFollowing.isEmpty()) throw new GradleException('LumiDrugs must not bundle LumiFollow movement classes')
             if (!missing.isEmpty()) throw new GradleException("Incomplete plugin JAR: ${missing.unique().join(', ')}")
+            def descriptor = zip.getInputStream(zip.getEntry('plugin.yml')).getText('UTF-8')
+            def expectedVersion = java.util.regex.Pattern.quote(pluginVersion)
+            if (!(descriptor =~ /(?m)^version:\h*(['"]?)${expectedVersion}\1\h*(?:#.*)?$/).find())
+                throw new GradleException("Missing or incorrect plugin.yml version in ${archive.name}")
             ['cannabis', 'opioids', 'stimulants', 'psychedelics', 'nicotine', 'inhalants'].each { family ->
                 if (zip.getEntry("drugs/${family}.yml") == null)
                     throw new GradleException("Missing drug family configuration: ${family}")

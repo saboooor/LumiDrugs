@@ -98,11 +98,19 @@ class GrowingGuideTest {
             when(view.getTitle()).thenReturn("Recipe: joint");
             var inventory = mock(org.bukkit.inventory.Inventory.class);
             when(inventory.getSize()).thenReturn(27);
+            var holder = mock(MenuInventory.class);
+            when(holder.page()).thenReturn(new MenuInventory.Recipe("joint"));
+            when(inventory.getHolder(false)).thenReturn(holder);
+            doAnswer(call -> { ((Runnable) call.getArgument(1)).run(); return null; })
+                    .when(holder).nextTick(eq(player), any(Runnable.class));
             var ingredient = mock(org.bukkit.inventory.ItemStack.class);
             when(ingredient.getType()).thenReturn(Material.FERN);
+            when(ingredient.clone()).thenReturn(ingredient);
             guides.when(() -> GrowingGuide.cropFromIngredient(ingredient)).thenReturn("cannabis");
             var close = mock(org.bukkit.event.inventory.InventoryCloseEvent.class);
             when(close.getView()).thenReturn(view);
+            when(close.getInventory()).thenReturn(inventory);
+            when(close.getReason()).thenReturn(org.bukkit.event.inventory.InventoryCloseEvent.Reason.PLUGIN);
             when(close.getPlayer()).thenReturn(player);
             doAnswer(call -> { listener.onRecipeClose(close); return null; }).when(player).closeInventory();
             var click = mock(org.bukkit.event.inventory.InventoryClickEvent.class);

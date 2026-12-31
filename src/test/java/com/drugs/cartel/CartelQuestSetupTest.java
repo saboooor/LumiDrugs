@@ -84,4 +84,16 @@ class CartelQuestSetupTest {
         assertThrows(IOException.class, () -> CartelQuestSetup.prepare(folder));
         assertFalse(Files.exists(folder.resolve(CartelQuestSetup.FILE_NAME)));
     }
+
+    @Test void corruptedUtf8IsNeverRewrittenByAQuestUpgrade() throws Exception {
+        Path file = folder.resolve(CartelQuestSetup.FILE_NAME);
+        byte[] bytes = ("# Comment\nid: 9012\n"
+                + "manager:\n  branches:\n    '0':\n      stages:\n        '0':\n          stageType: lumidrugs-cartel-delivery\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        bytes[2] = (byte) 0xff;
+        Files.write(file, bytes);
+        assertThrows(IOException.class, () -> CartelQuestSetup.prepare(folder));
+        assertArrayEquals(bytes, Files.readAllBytes(file));
+        assertFalse(Files.exists(folder.resolve(CartelQuestSetup.FILE_NAME + ".pre-soliciting.backup")));
+    }
 }

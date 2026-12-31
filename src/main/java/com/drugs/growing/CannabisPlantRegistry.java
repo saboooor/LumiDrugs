@@ -9,6 +9,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import java.io.File;
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -28,7 +29,7 @@ public class CannabisPlantRegistry {
 
     public static void setPlant(Location location, String strainId) {
         if (location == null || location.getWorld() == null || strainId == null) return;
-        plants.put(key(location), strainId.toLowerCase());
+        plants.put(key(location), strainId.toLowerCase(Locale.ROOT));
     }
 
     public static String getPlant(Location location) {
@@ -60,7 +61,7 @@ public class CannabisPlantRegistry {
             yaml.set(entry.getKey(), entry.getValue());
         }
         try {
-            yaml.save(file);
+            YamlFileLoader.saveData(file.toPath(), yaml);
         } catch (IOException e) {
             Bukkit.getLogger().warning("[LumiDrugs] Failed to save cannabis plant registry: " + e.getMessage());
         }
@@ -74,7 +75,7 @@ public class CannabisPlantRegistry {
         for (String key : yaml.getKeys(false)) {
             String value = yaml.getString(key);
             if (value != null) {
-                plants.put(key, value.toLowerCase());
+                plants.put(key, value.toLowerCase(Locale.ROOT));
             }
         }
         loaded = true;

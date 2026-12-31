@@ -5,6 +5,8 @@ import com.drugs.status.DrugStatusTracker;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.Sound;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
@@ -73,7 +75,7 @@ public class OverdoseEffectManager {
             for (String drugId : drugSpecificSection.getKeys(false)) {
                 ConfigurationSection drugSection = drugSpecificSection.getConfigurationSection(drugId);
                 if (drugSection != null) {
-                    drugSpecificEffects.put(drugId.toLowerCase(), 
+                    drugSpecificEffects.put(drugId.toLowerCase(Locale.ROOT),
                             loadEffectsFromParent(drugSection));
                 }
             }
@@ -87,7 +89,7 @@ public class OverdoseEffectManager {
                 
                 ConfigurationSection stageSection = stagedSection.getConfigurationSection(stage);
                 if (stageSection != null) {
-                    stagedEffects.put(stage.toLowerCase(), 
+                    stagedEffects.put(stage.toLowerCase(Locale.ROOT),
                             loadEffectsFromParent(stageSection));
                 }
             }
@@ -111,7 +113,7 @@ public class OverdoseEffectManager {
         if (section != null) return loadEffectList(section);
         List<OverdoseEffect> effects = new ArrayList<>();
         for (Map<?, ?> entry : parent.getMapList("effects")) {
-            String type = entry.get("type") != null ? String.valueOf(entry.get("type")).toLowerCase() : "";
+            String type = entry.get("type") != null ? String.valueOf(entry.get("type")).toLowerCase(Locale.ROOT) : "";
             switch (type) {
                 case "death" -> effects.add(new DeathEffect(entry.get("message") != null ? String.valueOf(entry.get("message")) : ""));
                 case "effects" -> {
@@ -148,11 +150,7 @@ public class OverdoseEffectManager {
                     String soundName = entry.get("sound") != null ? String.valueOf(entry.get("sound")) : "ENTITY_PLAYER_HURT";
                     float volume = entry.get("volume") instanceof Number n ? n.floatValue() : 1.0f;
                     float pitch = entry.get("pitch") instanceof Number n ? n.floatValue() : 1.0f;
-                    try {
-                        effects.add(new SoundEffect(Sound.valueOf(soundName), volume, pitch));
-                    } catch (Exception e) {
-                        Bukkit.getLogger().warning("[LumiDrugs] Invalid sound: " + soundName);
-                    }
+                    addSound(effects, soundName, volume, pitch);
                 }
                 case "command" -> {
                     String command = entry.get("command") != null ? String.valueOf(entry.get("command")) : "";
@@ -164,6 +162,39 @@ public class OverdoseEffectManager {
         return effects;
     }
 
+    private static void addSound(List<OverdoseEffect> effects, String name, float volume, float pitch) {
+        Sound sound = resolveSound(name);
+        if (sound == null || !Float.isFinite(volume) || !Float.isFinite(pitch)) {
+            Bukkit.getLogger().warning("[LumiDrugs] Invalid sound settings for " + name);
+            return;
+        }
+        effects.add(new SoundEffect(sound, volume, pitch));
+    }
+
+    private static Sound resolveSound(String name) {
+        String normalized = name.strip().toLowerCase(Locale.ROOT);
+        NamespacedKey key = NamespacedKey.fromString(normalized);
+        if (key == null) return null;
+        Sound sound = Registry.SOUND_EVENT.get(key);
+        if (sound != null || normalized.contains(":") || normalized.contains(".")) return sound;
+        return LegacySounds.byName.get(normalized);
+    }
+
+    // Build the compatibility index only for configurations using old Bukkit constants.
+    // Replacing every underscore with a dot would break names such as block.note_block.harp.
+    private static final class LegacySounds {
+        private static final Map<String, Sound> byName = new HashMap<>();
+
+        static {
+            for (Sound sound : Registry.SOUND_EVENT) {
+                NamespacedKey key = Registry.SOUND_EVENT.getKey(sound);
+                if (key != null && key.getNamespace().equals(NamespacedKey.MINECRAFT)) {
+                    byName.put(key.getKey().replace('.', '_'), sound);
+                }
+            }
+        }
+    }
+
     private static List<OverdoseEffect> loadEffectList(ConfigurationSection section) {
         List<OverdoseEffect> effects = new ArrayList<>();
         
@@ -173,7 +204,7 @@ public class OverdoseEffectManager {
             ConfigurationSection effectSection = section.getConfigurationSection(key);
             if (effectSection == null) continue;
             
-            String type = effectSection.getString("type", "").toLowerCase();
+            String type = effectSection.getString("type", "").toLowerCase(Locale.ROOT);
             
             switch (type) {
                 case "death":
@@ -221,13 +252,7 @@ public class OverdoseEffectManager {
                     String soundName = effectSection.getString("sound", "ENTITY_PLAYER_HURT");
                     float volume = (float) effectSection.getDouble("volume", 1.0);
                     float pitch = (float) effectSection.getDouble("pitch", 1.0);
-                    
-                    try {
-                        Sound sound = Sound.valueOf(soundName);
-                        effects.add(new SoundEffect(sound, volume, pitch));
-                    } catch (Exception e) {
-                        Bukkit.getLogger().warning("[LumiDrugs] Invalid sound: " + soundName);
-                    }
+                    addSound(effects, soundName, volume, pitch);
                     break;
                     
                 case "command":
@@ -256,12 +281,14 @@ public class OverdoseEffectManager {
         List<OverdoseEffect> effectsToApply = new ArrayList<>();
         
         // Check for drug-specific effects first
-        if (drugSpecificEffects.containsKey(drugId.toLowerCase())) {
-            effectsToApply.addAll(drugSpecificEffects.get(drugId.toLowerCase()));
-        } 
+        String id = drugId.toLowerCase(Locale.ROOT);
+        var specific = drugSpecificEffects.get(id);
+        if (specific != null) {
+            effectsToApply.addAll(specific);
+        }
         // Check for staged effects if enabled
         else if (stagedEnabled) {
-            String key = trackPerDrug ? drugId.toLowerCase(Locale.ROOT) : "";
+            String key = trackPerDrug ? id : "";
             int relevantCount = drugOverdoseCounts.computeIfAbsent(player.getUniqueId(), ignored -> new ConcurrentHashMap<>())
                     .merge(key, 1, Integer::sum);
             String stage;

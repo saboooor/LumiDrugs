@@ -7,7 +7,6 @@ import com.drugs.bong.BongItemFactory;
 import com.drugs.drug.DrugEffectProfile;
 import com.drugs.drug.DrugRegistry;
 
-import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.Inventory;
@@ -32,7 +31,8 @@ public class DrugMenuGUI {
      * @param page   Retained for command compatibility; the category index has one page
      */
     public static void open(Player player, int page) {
-        Inventory gui = Bukkit.createInventory(null, GUI_SIZE, ChatColor.DARK_GREEN + "Drugs Menu");
+        Inventory gui = MenuInventory.create(new MenuInventory.Index(), GUI_SIZE,
+                ChatColor.DARK_GREEN + "Drugs Menu");
         for (DrugCategory category : DrugCategory.values()) {
             gui.setItem(category.ordinal(), MenuUtils.createCategoryButton(category));
         }
@@ -87,7 +87,8 @@ public class DrugMenuGUI {
         if (page < 0) page = 0;
         if (page >= maxPage) page = maxPage - 1;
 
-        Inventory gui = Bukkit.createInventory(null, GUI_SIZE, ChatColor.DARK_GREEN + "Drugs Menu: " + category.title() + " (Page " + (page + 1) + ")");
+        Inventory gui = MenuInventory.create(new MenuInventory.Category(category, page), GUI_SIZE,
+                ChatColor.DARK_GREEN + "Drugs Menu: " + category.title() + " (Page " + (page + 1) + ")");
 
         // Add drug items for current page
         int start = page * ITEMS_PER_PAGE;
@@ -116,7 +117,8 @@ public class DrugMenuGUI {
         if (items.isEmpty()) { DrugRecipeViewer.openRecipe(player, product); return; }
         int maxPage = Math.max(1, (items.size() + ITEMS_PER_PAGE - 1) / ITEMS_PER_PAGE);
         page = Math.max(0, Math.min(page, maxPage - 1));
-        Inventory gui = Bukkit.createInventory(null, GUI_SIZE, "§2Flavors: " + product + " (Page " + (page + 1) + ")");
+        Inventory gui = MenuInventory.create(new MenuInventory.Flavors(product, page), GUI_SIZE,
+                "§2Flavors: " + product + " (Page " + (page + 1) + ")");
         int start = page * ITEMS_PER_PAGE;
         for (int i = start; i < Math.min(start + ITEMS_PER_PAGE, items.size()); i++)
             gui.setItem(i - start, items.get(i));

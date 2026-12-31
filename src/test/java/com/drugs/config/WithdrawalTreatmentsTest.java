@@ -79,4 +79,17 @@ class WithdrawalTreatmentsTest {
         WithdrawalTreatmentMigration.apply(plugin);
         assertFalse(Files.exists(folder.resolve("drugs/nicotine.yml")));
     }
+
+    @Test void corruptedUtf8StopsMigrationBeforeBackupOrOverwrite() throws Exception {
+        var file = Files.createDirectories(folder.resolve("drugs")).resolve("nicotine.yml");
+        byte[] bytes = "# comment\ncures:\n  nicotine_patch:\n    enabled: true\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        bytes[2] = (byte) 0xff;
+        Files.write(file, bytes);
+        var plugin = mock(Plugin.class);
+        when(plugin.getDataFolder()).thenReturn(folder.toFile());
+        when(plugin.getResource(anyString())).thenAnswer(call -> Files.newInputStream(RESOURCES.resolve((String) call.getArgument(0))));
+        assertThrows(IllegalArgumentException.class, () -> WithdrawalTreatmentMigration.apply(plugin));
+        assertArrayEquals(bytes, Files.readAllBytes(file));
+        assertFalse(Files.exists(file.resolveSibling("nicotine.yml.before-treatments.bak")));
+    }
 }

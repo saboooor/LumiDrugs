@@ -190,7 +190,7 @@ public class FarmManager {
         }
 
         try {
-            yaml.save(file);
+            YamlFileLoader.saveData(file.toPath(), yaml);
         } catch (IOException e) {
             Bukkit.getLogger().warning("[LumiDrugs] Failed to save farms: " + e.getMessage());
         }

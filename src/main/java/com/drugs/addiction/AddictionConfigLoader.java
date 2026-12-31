@@ -126,7 +126,7 @@ public class AddictionConfigLoader {
                     withdrawalEffects
             );
 
-            drugProfiles.put(key.toLowerCase(), profile);
+            drugProfiles.put(key.toLowerCase(Locale.ROOT), profile);
         }
     }
 
@@ -136,7 +136,7 @@ public class AddictionConfigLoader {
 
     public static AddictionDrugProfile getDrugProfile(String drugId) {
         if (drugId == null) return null;
-        return drugProfiles.get(drugId.toLowerCase());
+        return drugProfiles.get(drugId.toLowerCase(Locale.ROOT));
     }
 
     public static Map<String, AddictionDrugProfile> getDrugProfiles() {

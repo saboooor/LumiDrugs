@@ -267,7 +267,9 @@ Here are some common potion effect types you can use:
 
 ## Valid Sound Effects
 
-Some common sound effects:
+Use a registered key such as `minecraft:entity.player.hurt` or `entity.player.hurt`. Existing Bukkit names such as `ENTITY_PLAYER_HURT` still work. Matching ignores case and surrounding spaces. An unknown sound or a non-finite pitch or volume skips just that entry and logs a warning.
+
+Common examples include
 - `ENTITY_PLAYER_HURT`
 - `ENTITY_PLAYER_DEATH`
 - `ENTITY_WITHER_DEATH`

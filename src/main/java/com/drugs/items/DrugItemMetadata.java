@@ -124,7 +124,7 @@ public final class DrugItemMetadata {
     }
 
     public static void setDrugId(ItemMeta meta, String drugId) {
-        meta.getPersistentDataContainer().set(key("drug_id"), PersistentDataType.STRING, drugId.toLowerCase());
+        meta.getPersistentDataContainer().set(key("drug_id"), PersistentDataType.STRING, drugId.toLowerCase(Locale.ROOT));
     }
 
     public static void setItemType(ItemMeta meta, String itemType) {
@@ -143,7 +143,7 @@ public final class DrugItemMetadata {
     }
 
     public static void setStrainId(ItemMeta meta, String strainId) {
-        meta.getPersistentDataContainer().set(key("strain_id"), PersistentDataType.STRING, strainId.toLowerCase());
+        meta.getPersistentDataContainer().set(key("strain_id"), PersistentDataType.STRING, strainId.toLowerCase(Locale.ROOT));
     }
 
     /** Hidden item data only: never change a laced product's visible metadata. */
@@ -248,7 +248,7 @@ public final class DrugItemMetadata {
         if (meta == null) return;
 
         List<String> lore = new ArrayList<>(meta.hasLore() ? Objects.requireNonNull(meta.getLore()) : Collections.emptyList());
-        lore.removeIf(line -> ChatColor.stripColor(line).toLowerCase().startsWith("durability:"));
+        lore.removeIf(line -> ChatColor.stripColor(line).toLowerCase(Locale.ROOT).startsWith("durability:"));
         lore.add(ChatColor.GRAY + "Durability: " + ChatColor.GREEN + durability + ChatColor.DARK_GRAY + "/" + ChatColor.GREEN + maxDurability);
         meta.setLore(lore);
     }
@@ -266,7 +266,7 @@ public final class DrugItemMetadata {
         if (meta == null) return;
 
         List<String> lore = new ArrayList<>(meta.hasLore() ? Objects.requireNonNull(meta.getLore()) : Collections.emptyList());
-        lore.removeIf(line -> ChatColor.stripColor(line).toLowerCase().startsWith("durability:"));
+        lore.removeIf(line -> ChatColor.stripColor(line).toLowerCase(Locale.ROOT).startsWith("durability:"));
         lore.add(ChatColor.GRAY + "Durability: " + ChatColor.GREEN + durability + ChatColor.DARK_GRAY + "/" + ChatColor.GREEN + maxDurability);
         meta.setLore(lore);
     }

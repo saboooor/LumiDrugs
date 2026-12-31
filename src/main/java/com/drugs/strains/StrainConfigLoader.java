@@ -40,7 +40,7 @@ public class StrainConfigLoader {
             }
             if (mut != null) {
                 for (String child : mut.getKeys(false)) {
-                    mutationWeights.put(child.toLowerCase(), Math.max(0, mut.getInt(child)));
+                    mutationWeights.put(child.toLowerCase(Locale.ROOT), Math.max(0, mut.getInt(child)));
                 }
             }
 
@@ -54,7 +54,7 @@ public class StrainConfigLoader {
             List<PotionEffect> strainEffects = parseStrainEffects(section);
 
             StrainProfile profile = new StrainProfile(
-                    id.toLowerCase(),
+                    id.toLowerCase(Locale.ROOT),
                     section.getString("display-name", section.getString("displayName", id)),
                     section.getString("rarity", "common"),
                     durationMultiplier,
@@ -63,7 +63,7 @@ public class StrainConfigLoader {
                     mutationWeights,
                     strainEffects
             );
-            strains.put(id.toLowerCase(), profile);
+            strains.put(id.toLowerCase(Locale.ROOT), profile);
         }
         Bukkit.getLogger().info("[LumiDrugs] Loaded " + strains.size() + " cannabis strains");
     }
@@ -105,12 +105,12 @@ public class StrainConfigLoader {
     }
 
     public static boolean isCannabisDrug(String drugId) {
-        return drugId != null && CANNABIS_DRUGS.contains(drugId.toLowerCase());
+        return drugId != null && CANNABIS_DRUGS.contains(drugId.toLowerCase(Locale.ROOT));
     }
 
     public static StrainProfile getStrain(String id) {
         if (id == null) return strains.get(DrugItemMetadata.DEFAULT_STRAIN_ID);
-        return strains.getOrDefault(id.toLowerCase(), strains.get(DrugItemMetadata.DEFAULT_STRAIN_ID));
+        return strains.getOrDefault(id.toLowerCase(Locale.ROOT), strains.get(DrugItemMetadata.DEFAULT_STRAIN_ID));
     }
 
     public static Collection<StrainProfile> getAllStrains() {

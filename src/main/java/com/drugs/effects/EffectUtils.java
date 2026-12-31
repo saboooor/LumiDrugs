@@ -6,6 +6,7 @@ import org.bukkit.potion.PotionEffectType;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Utility class for parsing potion effects from config sections.
@@ -31,7 +32,7 @@ public class EffectUtils {
         if (section == null) return effects;
 
         for (String key : section.getKeys(false)) {
-            PotionEffectType type = PotionEffectType.getByName(key.toUpperCase());
+            PotionEffectType type = PotionEffectType.getByName(key.toUpperCase(Locale.ROOT));
             if (type == null) continue;
 
             int duration = section.getInt(key + ".duration", 200);
